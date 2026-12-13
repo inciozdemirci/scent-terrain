@@ -1,21 +1,21 @@
 // terrain.js
-// KOKU ARAZİSİ: içinde yürünen sonsuz bir topografya. Noktalar eş yükselti çizgilerini kurar (her çizgi 0,2 m = 40 m rakım).
-// Mekânda şehir adı yoktur. Üç bitki Türkiye'de yetiştikleri yerde, birbirlerine göre gerçek yön ve uzaklıkta durur.
+// KOKU ARAZİSİ · DATÇA: içinde yürünen sonsuz bir topografya. Noktalar eş yükselti çizgilerini kurar (her çizgi 0,2 m = 40 m).
 //
-// [araştırma · coğrafya]  konum: enlem/boylamdan, 1 m = 8 km; yükseklik: gerçek rakım ÷ 200; zemin = deniz seviyesi
-//   Lavanta    Kuyucak (Keçiborlu, Isparta), Göller Yöresi platosu · 900–1200 m (ort. 1080 m) · sulamasız, kurak
-//   Toros sed. Batı Toroslar (Elmalı) · ormanlar 1500–2000 m · kireçtaşı, soğuk ve karlı iklim
-//   Narenciye  Çukurova deltası (Mersin–Adana) · 0–143 m · Seyhan, Ceyhan, Berdan'ın alüvyal kıyı ovası
-// [araştırma · morfoloji]
-//   sedir: yatay katlı dallar → orman bandında (7,5–10 m) yatay düzlükler (katlar)
-//   lavanta: başakta uca doğru sıklaşan çiçek halkaları → plato üstünde aralığı 0,9 m'den 0,3 m'ye daralan sıralar
-//   narenciye: küre meyve, kabukta yağ bezleri → yarım küre tepecikler, üstlerinde bez halkaları
-// [araştırma · molekül yapısı → plan]
-//   limonen tek halkalı → narenciye tepecikleri tek bir halka üzerinde (6 tepecik)
-//   linalool açık zincirli → lavanta platosu zikzak bir zincir, iki ucu serbest (5 lob)
-//   himakalen iki halkalı (kaynaşık) → sedir: birbirine kaynaşmış iki zirve
-// [araştırma · molekül ağırlığı → nokta sıklığı]  136 / 154 / 204 g/mol: ağır olan daha sık noktalı çizgi
-// [araştırma · iklim → aşınma]  karlı dağda derin kar suyu vadileri · kurak platoda kanal yok · deltada üç nehir yatağı
+// [araştırma · coğrafya]  Datça Yarımadası, soyutlanmış. Plan 1 m = 1 km, yükseklik = gerçek rakım ÷ 200, zemin = deniz seviyesi.
+//   Doğu–batı uzanan dar yarımada; kuzeyde Gökova Körfezi, güneyde Akdeniz. En geniş yeri 15 km (batıda), en dar yeri
+//   Balıkaşıran'da 1 km'nin altı (Ege Coğrafya Dergisi 17, 2008). Datça kasabası yarımadanın ortasında.
+//   Batı Mesozoik kalker, doğu volkanik. Batı ucunda Karadağ 786 m, doğuda Bozdağ 1.174 m.
+//   Yarımadanın biçimi (kıyı çizgisi) yaklaşıktır: yalnızca bu ölçülerden kurulur, harita değildir.
+// [araştırma · üç Datça bitkisi]
+//   üst nota   Anadolu adaçayı (Salvia fruticosa, syn. S. triloba) · 1,8-sineol (~%55–62) · 154,25 g/mol, kn 176 °C
+//   orta nota  kekik (Origanum onites, 'bilyalı kekik') · karvakrol (%71–79) · 150,2 g/mol, kn ~237 °C (en ağır buharlaşan)
+//   alt nota   badem (Datça Nurlu Bademi, menşe adı) · kokusu benzaldehit (106 g/mol, kn 178 °C) — uçucu; ama bademin
+//              %40–50 uçucu olmayan yağı aromaterapide TAŞIYICI yağ: badem burada kokuların taşındığı zemin (kavramsal rol)
+// [araştırma · morfoloji → biçim]
+//   adaçayı: üç loblu yaprak (triloba) → üç loblu tepe · kekik: bilye gibi yuvarlak çiçek başları → küçük yuvarlak tümsekler
+//   badem: 'dağlık, yüksek ve havadar yer ister' → yüksek yamaçta setler ve set boyunca ağaç sıraları
+// [araştırma · jeoloji]  batıdaki kalker konturları açık renk ve köşeli, doğudaki volkanik konturlar sıcak renk ve yuvarlak
+// [tasarım]  bitkilerin yarımadadaki konumları ve tepe yükseklikleri yaklaşıktır (kaynakta kesin yer yok)
 // [ölçüm · EEG]  başlangıç noktasında halkalar (her 3 sn = 5 cm): dikkat → zemin yüksekliği (0,02 m/puan),
 //   meditasyon → tavan yüksekliği (1,4 m + 0,02 m/puan). Kesişmede aralık 1,4 m: çömelerek geçilir.
 //   Dikkat ani yükselişi (≥15) zeminde ince bir yarık açar; ani düşüşü (≥15) zemini ikiye ayırır (bir kol yukarı, bir kol
@@ -34,7 +34,7 @@ import { volatilityAt } from './body.js';
 export const TERRAIN_RULES = Object.freeze({
   contour: 0.2,          // eş yükselti aralığı (m) = 40 m gerçek rakım
   altScale: 200,         // yükseklik (m) = rakım (m) / 200
-  kmPerM: 8,             // plan ölçeği: 1 m = 8 km
+  kmPerM: 1.0,           // plan ölçeği: 1 m = 1 km
   cell: 0.25,            // kontur ızgarası (m)
   pointStep: 0.05,       // temel nokta aralığı (m); molekül ağırlığına göre sıklaşır
   ringStart: 1.0, ringStep: 0.05, smooth: 3,
@@ -44,35 +44,42 @@ export const TERRAIN_RULES = Object.freeze({
   splitSpan: 4, splitAmp: 0.25, splitPer: 0.02, // düşüş: 4 halka boyunca ayrılma, 0,25 m + 2 cm/fazla puan
   craterR: 1.3, craterDepth: 0.9,
   flowBase: 0.3, flowPer: 0.045, // akış genişliği = 0,3 m + 0,045 m × o nota evresindeki ortalama dikkat
-  fanAngle: 0.5,                 // 7 akış başlangıçta 0,5 rad aralıkla açılır, bitkide birleşir
+  fanAngle: 0.22,                // 7 akış başlangıçta 0,22 rad aralıkla açılır, bitkide birleşir
 });
 
-const LAT0 = (37.95 + 36.74 + 36.9) / 3; const LON0 = (30.2 + 29.92 + 35.0) / 3;
-/** Üç bitki. Kaynaklar: Kuyucak rakımı ve %90 üretim payı (Hürriyet, DergiPark); Batı Toros sedir ormanları 1500–2000 m
- *  kireçtaşı, soğuk ve karlı (EEA EUNIS G3.9C11); Çukurova deltası 0–142,7 m (İÜ tez); limon üretiminin %90'ı Mersin–Adana (AA). */
+/** Üç Datça bitkisi; dizin: 0 alt (badem), 1 orta (kekik), 2 üst (adaçayı). x doğu, −z kuzey (Gökova). */
 export const SITES = Object.freeze([
   {
-    key: 'base', name: 'TAURUS CEDAR', place: 'Western Taurus', lat: 36.74, lon: 29.92, alt: [1500, 2000],
-    lines: ['forests 1500–2000 m · limestone · cold, snowy', 'two fused peaks: himachalene, two rings', 'flat tiers: tiered branches · deep snow-melt valleys'],
-    mw: 204, volatility: 0.25, vapor: 7.0, wall: 1.2, perm: 0.0, air: [0.05, 0.7],
+    key: 'base', name: 'ALMOND · Datça Nurlu Bademi', place: 'high, airy slopes', altText: 'design height ~600 m',
+    lines: ['base as the carrier: 40–50% non-volatile oil', 'terraces with rows of trees: "needs high, airy ground"', 'scent molecule benzaldehyde is light: its role here is conceptual'],
+    x: 10.5, z: -2.2, mw: 106, density: 1.5, volatility: 0.25, vapor: 3.7, wall: 1.2, perm: 0.0, air: [0.05, 0.7],
   },
   {
-    key: 'middle', name: 'LAVENDER (lavandin)', place: 'Kuyucak, Isparta', lat: 37.95, lon: 30.2, alt: [900, 1200],
-    lines: ['plateau 900–1200 m · dry, not irrigated', 'zigzag chain, free ends: linalool, open chain', 'rows tighten toward one end: whorls tighten toward the tip'],
-    mw: 154, volatility: 0.6, vapor: 5.3, wall: 1.9, perm: 0.4, air: [0.8, 1.9],
+    key: 'middle', name: 'THYME · Origanum onites', place: 'western limestone slopes', altText: 'design height ~320 m',
+    lines: ['carvacrol 71–79% · heaviest molecule of the three', 'small round mounds: "bilyalı kekik", ball-like heads', 'dry Mesozoic limestone'],
+    x: -15, z: 3.4, mw: 150, density: 1.0, volatility: 0.6, vapor: 5.2, wall: 1.9, perm: 0.4, air: [0.8, 1.9],
   },
   {
-    key: 'top', name: 'CITRUS', place: 'Çukurova delta', lat: 36.9, lon: 35.0, alt: [0, 143],
-    lines: ['coastal plain 0–143 m · three river beds', 'six hills on one ring: limonene, one ring', 'round hills with gland rings: fruit and oil glands'],
-    mw: 136, volatility: 1.0, vapor: 4.7, wall: 2.6, perm: 0.65, air: [1.8, 3.2],
+    key: 'top', name: 'ANATOLIAN SAGE · Salvia fruticosa', place: 'eastern volcanic slopes', altText: 'design height ~300 m',
+    lines: ['1,8-cineole ~55–62% · light, boils at 176 °C', 'three-lobed hill: S. triloba, the three-lobed leaf', 'volcanic rock, east of Bozdağ'],
+    x: 26, z: 2.6, mw: 154, density: 0.9, volatility: 1.0, vapor: 5.3, wall: 2.6, perm: 0.65, air: [1.8, 3.2],
   },
 ]);
 
-export function siteXZ(site, R = TERRAIN_RULES) {
-  const x = ((site.lon - LON0) * 111.32 * Math.cos((LAT0 * Math.PI) / 180)) / R.kmPerM;
-  const z = (-(site.lat - LAT0) * 110.57) / R.kmPerM;
-  return { x, z, r: Math.hypot(x, z) };
+export function siteXZ(site) { return { x: site.x, z: site.z, r: Math.hypot(site.x, site.z) }; }
+
+/** Yarımadanın yarı genişliği (m), x boyunca (batı ucu Knidos tarafı −21, −32 batı ucu, Datça 0, doğuda +35 civarında anakaraya bağlanır). */
+const HW = [[-32, 0], [-30, 2.2], [-27, 3.9], [-16.5, 7.5], [-7.5, 4.5], [-3.6, 1.0], [-2.4, 0.45], [-1.2, 1.0], [2.2, 3.6], [9, 4.5], [18, 5.1], [27, 4.6], [33, 5.1], [37, 20], [45, 60], [120, 180]];
+export function halfWidth(x) {
+  if (x <= HW[0][0]) return 0;
+  for (let i = 1; i < HW.length; i++) if (x <= HW[i][0]) { const [x0, w0] = HW[i - 1]; const [x1, w1] = HW[i]; const u = (x - x0) / (x1 - x0); return w0 + (w1 - w0) * u; }
+  return HW[HW.length - 1][1];
 }
+export const axisZ = (x) => 0.75 * Math.sin(x * 0.11);
+export const PEAKS = Object.freeze([
+  { name: 'Karadağ', alt: 786, x: -24.5, rock: 'limestone' },
+  { name: 'Bozdağ', alt: 1174, x: 19, rock: 'volcanic' },
+]);
 
 const ss = (a, b, v) => { const u = Math.min(1, Math.max(0, (v - a) / (b - a))); return u * u * (3 - 2 * u); };
 
@@ -98,10 +105,10 @@ export function createTerrain(map, laps, win, R = TERRAIN_RULES) {
   const craters = [];
 
   // --- KOKU AKIŞLARI ---
-  const NOTE_ORDER = [2, 1, 0]; // SITES dizini: 0 sedir (alt), 1 lavanta (orta), 2 narenciye (üst)
+  // SITES dizini: 0 badem (alt), 1 kekik (orta), 2 adaçayı (üst)
   const flows = [];
   {
-    const landR = [3.4, 4.2, 6.0];
+    const landR = [2.6, 3.2, 2.4];
     for (let s = 0; s < laps.length; s++) {
       const i0 = Math.round(bounds[s] / win); const i1 = Math.min(N, Math.round((bounds[s + 1] ?? D) / win));
       const acc = [0, 0, 0].map(() => ({ wA: 0, wM: 0, w: 0 }));
@@ -117,7 +124,7 @@ export function createTerrain(map, laps, win, R = TERRAIN_RULES) {
         const p0 = { x: Math.cos(th) * (ringEnd + 0.3), z: Math.sin(th) * (ringEnd + 0.3) };
         const d = Math.hypot(site.x, site.z); const ux = site.x / d; const uz = site.z / d;
         const p2 = { x: site.x - ux * landR[k] * 0.8, z: site.z - uz * landR[k] * 0.8 };
-        const mid = { x: (p0.x + p2.x) / 2 + Math.cos(th) * 5, z: (p0.z + p2.z) / 2 + Math.sin(th) * 5 };
+        const mid = { x: (p0.x + p2.x) / 2 + Math.cos(th) * 1.5, z: (p0.z + p2.z) / 2 + Math.sin(th) * 1.5 };
         const pts = [];
         for (let u = 0; u <= 1.0001; u += 1 / 28) {
           const a = (1 - u) * (1 - u); const b = 2 * u * (1 - u); const c = u * u;
@@ -166,40 +173,44 @@ export function createTerrain(map, laps, win, R = TERRAIN_RULES) {
     return h;
   }
 
-  // --- SEDİR: iki kaynaşık zirve, orman bandında yatay katlar, üç kar suyu vadisi ---
-  const cedPeaks = [{ x: CED.x - 0.9, z: CED.z - 0.5, h: H(2000) }, { x: CED.x + 0.9, z: CED.z + 0.5, h: H(1900) }];
-  function cedar(x, z) {
+  // --- DATÇA: yarımada maskesi ve iki dağ ---
+  const land = (x, z) => { const hw = halfWidth(x); if (hw <= 0) return 0; return ss(hw + 0.3, hw - 0.3, Math.abs(z - axisZ(x))); };
+  function peninsula(x, z) {
+    const m = land(x, z); if (m <= 0) return 0;
+    const hw = halfWidth(x); const inland = hw - Math.abs(z - axisZ(x));
+    let h = 0.06 + 0.3 * ss(0, 2.5, inland);
+    for (const p of PEAKS) {
+      const d = Math.hypot(x - p.x, z - axisZ(p.x)); const a = Math.atan2(z - axisZ(p.x), x - p.x);
+      if (p.rock === 'limestone') h = Math.max(h, H(p.alt) * Math.exp(-((d / 2.6) ** 2)) * (0.9 + 0.1 * Math.abs(Math.cos(7 * a))));
+      else h = Math.max(h, H(p.alt) * Math.exp(-((d / 3.4) ** 2)));
+    }
+    return h * m;
+  }
+  // --- ALT · BADEM: yüksek, havadar yamaçta setler ---
+  const almondHill = { x: CED.x, z: CED.z, h: H(600), R: 2.4 };
+  function almond(x, z) {
+    const d = Math.hypot(x - almondHill.x, z - almondHill.z);
+    let h = almondHill.h * Math.exp(-((d / almondHill.R) ** 2));
+    if (h < 0.05) return 0;
+    const b0 = 1.0; if (h > b0) { const step = 0.4; const k = (h - b0) / step; const f = k - Math.floor(k); h = b0 + (Math.floor(k) + ss(0.7, 1, f)) * step; } // setler
+    return h;
+  }
+  // --- ORTA · KEKİK: kalker yamaçta bilye gibi yuvarlak tümsekler ---
+  const thymeMounds = []; for (let g = 0; g < 26; g++) { const a = g * 2.39996; const r = 2.4 * Math.sqrt((g + 0.5) / 26); thymeMounds.push({ x: LAV.x + Math.cos(a) * r, z: LAV.z + Math.sin(a) * r }); }
+  function thyme(x, z) {
+    const d = Math.hypot(x - LAV.x, z - LAV.z); if (d > 3.2) return 0;
+    let h = H(320) * ss(3.2, 1.6, d);
+    for (const p of thymeMounds) { const r = Math.hypot(x - p.x, z - p.z); if (r < 0.32) h = Math.max(h, H(320) * ss(3.2, 1.6, d) + 0.2 * Math.sqrt(1 - (r / 0.32) ** 2)); }
+    return h;
+  }
+  // --- ÜST · ADAÇAYI: üç loblu tepe ---
+  const sageLobes = [0, 1, 2].map((k) => { const a = -Math.PI / 2 + (k * 2 * Math.PI) / 3; return { x: CIT.x + Math.cos(a) * 1.0, z: CIT.z + Math.sin(a) * 1.0 }; });
+  function sage(x, z) {
     let h = 0;
-    for (const p of cedPeaks) h = Math.max(h, p.h * Math.exp(-((Math.hypot(x - p.x, z - p.z) / 2.6) ** 2)));
-    if (h < 0.02) return 0;
-    const a = Math.atan2(z - CED.z, x - CED.x);
-    h *= 1 - 0.28 * Math.max(0, Math.cos(3 * a)) ** 8 * ss(0.5, 4, Math.hypot(x - CED.x, z - CED.z)); // vadiler
-    const b0 = H(1500);
-    if (h > b0) { const step = 0.5; const k = (h - b0) / step; const f = k - Math.floor(k); h = b0 + (Math.floor(k) + ss(0.65, 1, f)) * step; } // katlar
+    for (const l of sageLobes) h = Math.max(h, H(300) * Math.exp(-((Math.hypot(x - l.x, z - l.z) / 1.05) ** 4)));
     return h;
   }
-  // --- LAVANTA: zikzak zincir plato (5 lob), sırt düz ---
-  const lavLobes = [-2, -1, 0, 1, 2].map((k) => ({ x: LAV.x + k * 1.5, z: LAV.z + (k % 2 === 0 ? 0.7 : -0.7) }));
-  function lavender(x, z) {
-    let w = 0;
-    for (const l of lavLobes) w = Math.max(w, Math.exp(-((Math.hypot(x - l.x, z - l.z) / 1.6) ** 8)));
-    const top = H(900) + (H(1200) - H(900)) * ss(-3, 3, x - LAV.x); // bir uçtan öbürüne 900→1200 m
-    return w * top;
-  }
-  // --- NARENCİYE: alçak ova, tek halka üzerinde 6 yarım küre tepecik, üç nehir yatağı ---
-  const citHills = [0, 1, 2, 3, 4, 5].map((k) => { const a = (k / 6) * Math.PI * 2; return { x: CIT.x + Math.cos(a) * 3, z: CIT.z + Math.sin(a) * 3 }; });
-  const RIVERS = [-3.5, 0.3, 3.8]; // Berdan, Seyhan, Ceyhan (batıdan doğuya), kuzeyden güneye akar
-  const riverX = (k, z) => CIT.x + RIVERS[k] + 0.5 * Math.sin((z - CIT.z) * 1.3 + k);
-  function citrus(x, z) {
-    const d = Math.hypot(x - CIT.x, z - CIT.z);
-    const plain = ss(7.5, 5.5, d);
-    if (plain <= 0) return 0;
-    let h = H(40) * plain;
-    for (const p of citHills) { const r = Math.hypot(x - p.x, z - p.z); if (r < 1.2) h = Math.max(h, H(143) * Math.sqrt(1 - (r / 1.2) ** 2)); }
-    for (let k = 0; k < 3; k++) { const dx = x - riverX(k, z); h -= 0.12 * Math.exp(-((dx / 0.15) ** 2)) * plain; }
-    return h;
-  }
-  const plants = (x, z) => Math.max(cedar(x, z), lavender(x, z), citrus(x, z));
+  const plants = (x, z) => Math.max(peninsula(x, z), almond(x, z), thyme(x, z), sage(x, z));
 
   // --- EEG: zemin (dikkat) ve tavan (meditasyon) halkaları ---
   const radiusAt = (t) => R.ringStart + Math.min(N, Math.max(0, t / win)) * R.ringStep;
@@ -234,10 +245,11 @@ export function createTerrain(map, laps, win, R = TERRAIN_RULES) {
   const Hf = (x, z) => Math.max(plants(x, z), floorEEG(x, z)) + bodyEdits(x, z); // akış duvarları noktadan, içinden geçilir
 
   function siteAt(x, z) {
+    // bitkinin kendi toprağı önce: yarımada dar, adaçayına giden akışlar bademin yanından geçer
+    if (Math.hypot(x - CED.x, z - CED.z) < 2.6) return 0;
+    if (Math.hypot(x - LAV.x, z - LAV.z) < 3.2) return 1;
+    if (Math.hypot(x - CIT.x, z - CIT.z) < 2.4) return 2;
     const fn = flowNear(x, z); if (fn && fn.d < fn.f.width / 2 + 0.2 && Math.hypot(x, z) > ringEnd) return fn.f.k; // akışın içindeysen o bitki
-    if (cedar(x, z) > 0.1) return 0;
-    if (lavender(x, z) > 0.1) return 1;
-    if (Math.hypot(x - CIT.x, z - CIT.z) < 6.5) return 2;
     return -1;
   }
   function timeAt(x, z) {
@@ -252,7 +264,8 @@ export function createTerrain(map, laps, win, R = TERRAIN_RULES) {
   }
 
   /** Eş yükselti noktaları + çizgi işaretleri. Döndürür { n, pos, kind } · kind: 0 zemin kontur, 1 zemin her 200 m,
-   *  2 tavan, 3 kesişme halkası (tavan), 4 lavanta sırası, 5 bez halkası, 6 nehir, 7 deniz seviyesi noktası, 8 koku sınırı, 9 havada asılı koku, 10 akış duvarı. */
+   *  2 tavan, 3 kesişme halkası (tavan), 4 lavanta sırası, 5 bez halkası, 6 nehir, 7 deniz seviyesi noktası, 8 koku sınırı, 9 havada asılı koku, 10 akış duvarı,
+   *  11 doğu volkanik kontur, 12 doğu volkanik her 200 m · 4 badem ağaçları, 6 kıyı çizgisi. */
   function contourPoints(cx, cz, size, seed = 7) {
     let s0 = seed; const rnd = () => (s0 = (s0 * 16807) % 2147483647) / 2147483647;
     const cell = R.cell; const C = R.contour;
@@ -260,7 +273,7 @@ export function createTerrain(map, laps, win, R = TERRAIN_RULES) {
     const G = new Float32Array(n * n);
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) G[j * n + i] = Hf(x0 + i * cell, z0 + j * cell);
     const xs = []; const kd = [];
-    const stepAt = (px, pz) => { const k = siteAt(px, pz); return R.pointStep * (k < 0 ? 1 : 136 / SITES[k].mw); };
+    const stepAt = (px, pz) => { const k = siteAt(px, pz); return R.pointStep / (k < 0 ? 1 : SITES[k].density); };
     for (let j = 0; j < n - 1; j++) {
       for (let i = 0; i < n - 1; i++) {
         const a = G[j * n + i]; const b = G[j * n + i + 1]; const c = G[(j + 1) * n + i + 1]; const d = G[(j + 1) * n + i];
@@ -280,7 +293,7 @@ export function createTerrain(map, laps, win, R = TERRAIN_RULES) {
               const u = (m + rnd()) / k; const px = p1[0] + (p2[0] - p1[0]) * u; const pz = p1[1] + (p2[1] - p1[1]) * u;
               const rr = Math.hypot(px, pz);
               if (rr < ringEnd + 0.8 && rnd() > V[Math.floor(ringIdx(rr))]) continue;   // sinyal kalitesi
-              xs.push(px, L, pz); kd.push(major ? 1 : 0);
+              xs.push(px, L, pz); kd.push(rr < ringEnd + 0.8 ? (major ? 1 : 0) : px > -1.6 ? (major ? 12 : 11) : (major ? 1 : 0)); // doğu volkanik: sıcak renk
             }
           }
         }
@@ -339,27 +352,19 @@ export function createTerrain(map, laps, win, R = TERRAIN_RULES) {
         xs.push(px, y, pz); kd.push(9);
       }
     }
-    // lavanta sıraları: zincir platonun üstünde, aralık bir uçtan öbürüne 0,9 → 0,3 m
-    for (let x = LAV.x - 3.6, sp = 0.9; x < LAV.x + 3.6; x += sp, sp = 0.9 - 0.6 * ss(-3.6, 3.6, x - LAV.x)) {
-      for (let z = LAV.z - 2.6; z < LAV.z + 2.6; z += 0.05) {
-        if (!inBox(x, z) || lavender(x, z) < H(850)) continue;
-        xs.push(x, Hf(x, z) + 0.03, z); kd.push(4);
+    // badem ağaç sıraları: her setin kenarında, 0,3 m arayla
+    for (let L = 1.2; L < almondHill.h; L += 0.4) {
+      const r = almondHill.R * Math.sqrt(Math.log(almondHill.h / L)); const n = Math.round((2 * Math.PI * r) / 0.3);
+      for (let m = 0; m < n; m++) {
+        const a = (m / n) * Math.PI * 2; const px = almondHill.x + Math.cos(a) * r; const pz = almondHill.z + Math.sin(a) * r;
+        if (!inBox(px, pz)) continue;
+        for (let t = 0; t < 6; t++) { const b2 = (t / 6) * Math.PI * 2; xs.push(px + Math.cos(b2) * 0.06, Hf(px, pz) + 0.12, pz + Math.sin(b2) * 0.06); kd.push(4); }
       }
     }
-    // narenciye bez halkaları (her tepecikte yağ bezi izleri) ve nehir yatakları
-    for (const p of citHills) {
-      if (!inBox(p.x, p.z)) continue;
-      for (let g = 0; g < 14; g++) {
-        const ga = g * 2.399; const gr = 0.25 + 0.8 * Math.sqrt((g + 0.5) / 14); const gx = p.x + Math.cos(ga) * gr; const gz = p.z + Math.sin(ga) * gr;
-        for (let m = 0; m < 12; m++) { const a = (m / 12) * Math.PI * 2; const px = gx + Math.cos(a) * 0.05; const pz = gz + Math.sin(a) * 0.05; xs.push(px, Hf(px, pz) + 0.01, pz); kd.push(5); }
-      }
-    }
-    for (let k = 0; k < 3; k++) {
-      for (let z = CIT.z - 7; z < CIT.z + 7; z += 0.05) {
-        const x = riverX(k, z);
-        if (!inBox(x, z) || Math.hypot(x - CIT.x, z - CIT.z) > 7) continue;
-        xs.push(x, Hf(x, z) + 0.01, z); kd.push(6);
-      }
+    // kıyı çizgisi: yarımadanın iki kıyısı (Gökova kuzeyde, Akdeniz güneyde)
+    for (let x = -32; x < 90; x += 0.06) {
+      const hw = halfWidth(x); if (hw <= 0.02) continue;
+      for (const sd of [-1, 1]) { const z = axisZ(x) + sd * hw; if (!inBox(x, z)) continue; xs.push(x, 0.02, z); kd.push(6); }
     }
     // deniz seviyesi: seyrek, düzenli noktalar (1 m ızgara) — zeminin nerede olduğunu gösterir
     for (let gx = Math.ceil(cx - size / 2); gx < cx + size / 2; gx += 1) {
@@ -372,7 +377,7 @@ export function createTerrain(map, laps, win, R = TERRAIN_RULES) {
   }
 
   return {
-    R, N, D, As, Ms, H: Hf, plants, floorEEG, ceilingAt, cedar, lavender, citrus, siteAt, timeAt, radiusAt, bounds,
-    jumps, drops, crossings, V, craters, flows, flowNear, addCrater, contourPoints, sites: pos, ringEnd, cedPeaks, lavLobes, citHills,
+    R, N, D, As, Ms, H: Hf, plants, floorEEG, ceilingAt, peninsula, land, almond, thyme, sage, siteAt, timeAt, radiusAt, bounds,
+    jumps, drops, crossings, V, craters, flows, flowNear, addCrater, contourPoints, sites: pos, ringEnd, almondHill, thymeMounds, sageLobes,
   };
 }

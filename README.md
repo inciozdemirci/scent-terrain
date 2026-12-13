@@ -1,42 +1,72 @@
-# Koku deneyi · EEG tüneli
-### Koku deneyi EEG kaydından bir tünel · WebXR · Meta Quest 3 · el takibiyle gezinme · 1:70 ölçek
+# Koku arazisi · Koku deneyi EEG
+### İçinde yürünen sonsuz topografya · WebXR · Meta Quest 3 · el takibi · 1:70 ölçek
 
-Koku deneyinde 7 kokuyu art arda, 4 dakika 44 saniyede kokladım. Hangisinin ne zaman geldiğini hatırlamıyorum; EEG kaydı o anlardaki dikkatimi ve rahatlığımı saniye saniye sakladı. Bu proje o kaydı içinden yürünebilen, nokta bulutundan bir tünele dönüştürüyor. Aynı link masaüstünde ve Quest 3'te çalışıyor; kurulum, sunucu ya da build gerekmiyor.
+Student_A'nın koku deneyi kaydı (4 dk 44 sn, 7 koku), Datça Yarımadası ve üç Datça bitkisi, yalnızca ışıklı noktalardan
+eş yükselti çizgileriyle çizilmiş sonsuz bir arazi kurar. Her çizgi 40 m yükseklik farkıdır. Tünel, duvar, sınır yok.
 
-- **Canlı link (tünel):** https://inciozdemirci.github.io/scent-eeg/
-- **Zen Garden · Obruk · VR:** https://inciozdemirci.github.io/scent-eeg/zen-garden-obruk-vr.html
-- **Veri raporu:** https://inciozdemirci.github.io/scent-eeg/report.html
+## Kurallar (`terrain.js`)
+Mekânda şehir adı yok (Himalaya, Fransa, İstanbul geçmez). Yer adı olarak yalnızca dağlar (Karadağ, Bozdağ) ve denizler yazılır.
 
----
-
-## Eşleme kuralları (veri → mekân)
-
-Tek mekânsal kural: **rahatladıkça açılır, gerildikçe kapanır.**
-
-| Girdi (ölçülmüş) | İşlem (tasarım kararı) | Mekândaki karşılığı |
+| Geometri | Kaynak | Kural |
 |---|---|---|
-| Meditasyon | ~6 sn yumuşatma, 0–1 normalizasyon, kontrast | Tünelin açıklığı: 0,9 m genişlik / 2 m tavanlı kapalı tünel ↔ ~17 m genişlik, tavanı açık alan |
-| Meditasyon ≥ 60 | eşik (11 an) | Yerden göğe yükselen beyaz ışık; yürüme en fazla %60 yavaşlar |
-| Dikkat | ~3,6 sn yumuşatma, 0–1 normalizasyon | Yüzeylerin kızıllığı (biçim değil, enerji) |
-| Dikkat ≥ 60 | eşik (9 an) | Dönen kırmızı tel kafes kristal; boyut = değer |
-| Zaman | 3 sn = 1 m | 95 m tünel; ileri yürümek = kayıtta ilerlemek |
+| Yükseklik | araştırma | gerçek rakım ÷ 200 · bir çizgi 40 m · parlak çizgi 200 m · düz noktalar = deniz |
+| Yarımada | araştırma | Datça: doğu–batı uzanır, kuzeyi Gökova, güneyi Akdeniz; en geniş 15 km, Balıkaşıran'da < 1 km; plan 1 m = 1 km. Kıyı çizgisi bu ölçülerden yaklaşık kurulur, harita değildir. |
+| Jeoloji | araştırma | batı Mesozoik kalker, Karadağ 786 m → 3,9 m, köşeli · doğu volkanik, Bozdağ 1.174 m → 5,9 m, yuvarlak ve sıcak renk. (Bazı kaynaklar en yüksek tepeyi Kocadağ 1.144–1.162 m verir; akademik kaynaktaki Bozdağ kullanıldı.) |
+| Üst nota · adaçayı | araştırma | *Salvia fruticosa* (syn. *S. triloba*, üç loblu yaprak) → üç loblu tepe · 1,8-sineol ~%55–62, 154 g/mol, kn 176 °C → hafif, uçucu |
+| Orta nota · kekik | araştırma | *Origanum onites* ("bilyalı kekik") → kalker yamaçta 26 yuvarlak tümsek · karvakrol %71–79, 150 g/mol, kn ~237 °C |
+| Alt nota · badem | araştırma + tasarım | Datça Nurlu Bademi (menşe adı, TÜRKPATENT 1504), "dağlık, yüksek ve havadar yer ister" → en yüksek bitki yamacı, setler ve ağaç sıraları. Kokusu benzaldehit (106 g/mol, kn 178 °C) aslında uçucu; badem burada %40–50 uçucu olmayan yağı, yani aromaterapideki **taşıyıcı yağ** rolüyle alt notadır. Bu rol kavramsaldır (tasarım kararı). |
+| Konumlar | tasarım | bitkilerin yarımadadaki yerleri ve tepe yükseklikleri (badem ~600 m, kekik ~320 m, adaçayı ~300 m) yaklaşıktır |
+| Nokta sıklığı | araştırma + tasarım | alt nota en sık (badem 1,5×), orta 1×, üst seyrek (0,9×) |
+| EEG zemini | ölçüm | dikkat × 0,02 m (±3 pencere ortalaması), halka 5 cm / 3 sn |
+| EEG tavanı | ölçüm | 1,4 m + meditasyon × 0,02 m · kesişmede aralık 1,4 m (27 kez), halka parlak |
+| Yarık | ölçüm | dikkat iki pencere arasında ≥15 yükselince (14 kez) zeminde ince yarık |
+| İkiye ayrılma | ölçüm | dikkat ≥15 düşünce (17 kez) zemin 4 halka boyunca ikiye ayrılır (kuzey yarısı yukarı, güney yarısı aşağı; 0,25 m + 2 cm/fazla puan), sonra birleşir. Cihaz "dikkat dağılmasını" değil, dikkat skorunun ani düşüşünü ölçer. |
+| Sinyal kalitesi | ölçüm | geçerli örnek oranı = halkadaki nokta oranı (6 pencere < %90: kesik görünür) |
+| Koku sınırları | ölçüm | her kokunun ilk halkası zeminde parlak |
+| Veri duvarı | ölçüm | diskin kenarında bütün veri tek grafikte: iki eğri, ▲ yükseliş, ▼ düşüş, kesişmeler, sinyal kalitesi, koku sınırları |
+| Koku akışları | model + ölçüm | her koku 3 notaya ayrılır (nota evreleri kavramsal model: önce üst, en son alt) → 21 akış; genişlik = 0,3 m + 0,045 m × o evredeki ortalama dikkat; 7 akış bitkinin eteğinde birleşir |
+| Akış duvarı | araştırma + tasarım | noktadan duvar (ilk tünelin dili): adaçayı 2,6 m, %65 geçirgen · kekik 1,9 m, %40 · badem 1,2 m, kapalı |
+| Havada koku | araştırma + tasarım | badem (taşıyıcı) 0,05–0,7 m yoğun · kekik 0,8–1,9 m · adaçayı 1,8–3,2 m seyrek |
+| Kamera | — | Claude'un çerçevesi kamerayı reddeder; kamera yalnızca GitHub Pages adresinde çalışır, düğme oraya yönlendirir |
+| Kaldırılan | — | ilk tünelden kalan "meditasyon ≥ 60 → yürüme ve oynatma yavaşlar" kuralı (gerekçesizdi) |
+
+## Beden
+| Hareket | Mekâna etkisi | Gerekçe |
+|---|---|---|
+| Yelpazelemek (bitki arazisinde) | zemin parçası kopar, yükselir: adaçayı 1 sn'de burnun 0,7 m üstüne, geniş, seyrek · badem ~3,3 sn'de burnun 0,2 m altına, dar, sık | uçuculuk (bademde taşıyıcı yağ: kavramsal) |
+| Çömelmek | çukur açılır; bitkinin buharı çukurda birikir: badem yavaş ve yoğun dolar, uzun kalır · adaçayı ~4 sn'de buharlaşır | buhar havadan ağır (benzaldehit 3,7 kat; karvakrol ~5,2, 1,8-sineol ~5,3: molekül ağırlığı ÷ 29, hesaplanan) · durgun havada |
+
+Çömelme ölçütü: girişte 2 sn dik dur (ayakta göz yüksekliği ölçülür); baş bunun %75'inin altına inip 0,6 sn kalınca çömelme sayılır, %85'in üstüne çıkınca biter. Oturan kullanıcı: iki bilek ayakta yüksekliğin %45'inin altında. Masaüstü: C.
+
+Hiçbir değer bir duyguya bağlanmaz. Kokuların adı mekânda yazmaz; yalnızca "Scent 1–7".
+
+## Beden (kalıcı)
+
+| Hareket | Etkisi |
+|---|---|
+| Sol elle yüze doğru yelpazelemek | Önündeki parçalar yüzüne çekilir; adaçayı noktaları kopar, yükselir, ~25 sn'de dağılır. O kokunun kaydı geri çağrılır |
+| Çömelmek | Çevrendeki dağınık parçalar yerlerine döner ve birleşir |
+| Yürümek (sağ el başparmak + işaret / W) | İçinden geçtiğin parçalar iki yana aralanır |
+| Masaüstü | C: çömel · S: yelpaze · X: yeniden yükle |
+
+Önceki denemeler karşılaştırma için repoda duruyor: `elements.js`, `trace.js` (rozet), `strata.js` (sonsuz katmanlar), `obruk.js`, `konka.js`.
 
 ### Koku katmanı ve beden (hoca geri bildirimiyle eklendi)
 
 | Girdi | Kanıt durumu | Mekândaki karşılığı |
 |---|---|---|
-| Uçuculuk (baş / orta / baz nota) | Belgelenmiş kavram, süreler yaklaşık | Her koku bölümünde molekül bulutu: açık mavi küçük baş notalar hızla yükselir ve söner, sarı orta notalar asılı kalır, koyu kırmızı ağır baz notalar geç gelir ve zemine çöker |
+| Uçuculuk (baş / orta / baz nota) | Belgelenmiş kavram, süreler yaklaşık | Artık parçacık değil geometri: bulutun katmanları (yukarıdaki tablo). Eski molekül bulutları `scene.js` → `SHOW_MOLECULES` ile açılabilir |
 | Burnun alışması (adaptasyon) | Literatürden | Bölüm ilerledikçe bulutun parlaklığı önce hızlı, sonra yavaş düşer (%35'e kadar) |
-| Eğilmek (baş yüksekliği) | Ölçülmüş (VR takibi) | Baz nota molekülleri öne çıkar, baş notalar söner |
+| Çömelmek (baş yüksekliği) | Ölçülmüş (VR takibi) | Dağınık parçalar yeniden birleşir |
 | Sol elle yüze doğru yelpazelemek | Ölçülmüş (VR el takibi / webcam) | Yakındaki moleküller yüze akar; kart o koku verilirken **kaydedilmiş** meditasyon ve dikkat değişimini (bölüm başı → sonu), şu an hangi notaların ulaştığını ve burnun alışma düzeyini gösterir |
 
-**Geri çağırma (recall):** Yeterince yelpazelenince bulunduğun kokunun EEG kaydı etrafında 5 kat hızlı yeniden oynar. Etrafında bir nokta bulutu belirir: dikkat arttıkça noktalar çoğalır ve kızarır, meditasyon arttıkça bulut yayılır, sakin anlarda noktalar beyazlaşıp yukarı süzülür. VR kokuyu taşıyamaz; bu hareket kokuyu değil, kokuya verilen kaydedilmiş tepkiyi geri getirir.
+**Geri çağırma (recall):** Yeterince yelpazelenince bulunduğun kokunun EEG kaydı etrafında 5 kat hızlı yeniden oynar. Etrafında bir nokta bulutu belirir: dikkat arttıkça noktalar çoğalır, meditasyon arttıkça bulut yayılır, meditasyon ≥ 60 anlarında noktalar yukarı süzülür. Bu hareket kokuyu değil, kokuya verilen kaydedilmiş tepkiyi geri getirir.
 
 Yelpazeleme gerçek bir koklama pratiğidir: laboratuvarda ve parfümcülükte koku doğrudan koklanmaz, elle buruna yelpazelenir. Kart canlı bir ölçüm göstermez; deneyde o kokuda ne kaydedildiğini gösterir (EEG zihin okumaz).
 
 Uçuculuk ve alışma eğrileri bir modeldir (`body.js` → `volatilityAt`), ölçülmüş değildir; kokuların kimliği bilinmediği için her bölüme aynı genel davranış uygulanır.
 
-Bütün sayılar `eeg-data.js` → `MAPPING` içinde tek yerde. Beyaz kesit çizgisi kaydı gerçek zamanlı olarak baştan oynatır. Bir yerde 1,2 sn durunca o anın kartı belirir (saniye, koku, meditasyon, dikkat).
+Bütün sayılar `eeg-data.js` → `MAPPING` içinde tek yerde. Yerdeki beyaz halka kaydı gerçek zamanlı oynatır: kaydın o saniyede bulunduğu yer. Bir yerde 1,2 sn durunca o anın kartı belirir (saniye, koku, meditasyon, dikkat).
 
 **Veri ve gizlilik:** Sitede ham saniyelik kayıt **yok**. `eeg_processed.csv` yalnızca 3 saniyelik pencere ortalamalarını (geçerli örnekler) ve takma adı (Student_A) içerir. Kokuların kimliği henüz belgelenmedi; liste gelince `eeg-data.js` → `SCENT_NAMES` doldurulur.
 
@@ -60,9 +90,9 @@ EEG zihin okumaz: dikkat ve meditasyon, tüketici EEG cihazının kendi algoritm
 
 | Bölüm | Ne yapar |
 |---|---|
-| Zaman · kayıt | Oynat/durdur, zaman çubuğu, hız (1× 2× 5× 10×). Oynatınca kamera tünelde kayıtla birlikte ilerler; rahat anlarda oynatma da yavaşlar. Kendin yürüyünce çubuk bulunduğun ana gelir. |
+| Zaman · kayıt | Oynat/durdur, zaman çubuğu, hız (1× 2× 5× 10×). Oynatınca kamera kaydın yaprak yolunu izler; rahat anlarda oynatma da yavaşlar. Kendin yürüyünce çubuk bulunduğun ana gelir. |
 | Veri grafiği | Meditasyon ve dikkat (3 sn), 60 eşiği, 7 koku bandı, zirve noktaları. Grafiğe tıklayınca o ana gidilir. |
-| Şimdi | Koku, saniye, meditasyon, dikkat, tünel genişliği, tavan, durum (sıkışma ↔ rahatlama). |
+| Şimdi | Koku, saniye, meditasyon, dikkat, bedenin yaptığı değişiklikler, duvarın geçirgenliği, durum (ayrılma ya da tortu). |
 | Tepki testi | En sıkışık an, en rahat an, dikkat zirvesi ve Koku 1–7 düğmeleri: o ana ışınlar (VR'da da). |
 | Görünümler | GÖZ (yürüme), PERSPEKTİF, PLAN, KESİT: oynatılan anı farklı açılardan gösterir; sürükleyerek döndürülür. |
 | Durum bandı | Masaüstünde ve VR'da iki dilli: `KOKU EEG · HUMAN 1:1` / `READY / HAZIR`, `PINCH WALK / İLERİ`, `TURN RIGHT / SAĞA DÖN`, `SHOW HANDS / ELLERİ GÖSTER`, `CALM · SLOWING / RAHAT AN · YAVAŞLIYOR`. |
@@ -153,7 +183,7 @@ Kullanıcı tünelin girişinde (0, 0, +4 m) başlayıp -Z yönüne bakıyor; t�
 Bütün dosyalar tek klasörde (GitHub web arayüzünden kolay yükleme için):
 
 ```
-index.html · style.css · main.js · scene.js · eeg-data.js · hud.js · scale.js
+index.html · style.css · main.js · scene.js · plume.js · trace.js · elements.js · strata.js · obruk.js · konka.js · eeg-data.js · hud.js · scale.js
 locomotion.js · gestures.js · body.js · hand-tracking.js · desktop-hands.js · xr-manager.js
 eeg_processed.csv · report.html · *.test.mjs · package.json · README.md · .nojekyll
 ```
@@ -176,7 +206,7 @@ Her iki takip sistemi (WebXR joint'leri ve MediaPipe `worldLandmarks`) eli aynı
 node --test *.test.mjs     # veya: npm test
 ```
 
-27 test: jest sınıflandırma, hysteresis, belirsizlik, el kaybı, iki el, MediaPipe adaptörü, yürüme yönü, frame-rate bağımsızlığı, baş etrafında dönme, 1:70 hesapları, işlenmiş verinin okunması, eşik kuralları, tünel kesiti ve rahat anlarda yavaşlama.
+77 test: jest sınıflandırma, hysteresis, belirsizlik, el kaybı, iki el, MediaPipe adaptörü, yürüme yönü, frame-rate bağımsızlığı, 1:70 hesapları, işlenmiş verinin okunması, yerleşim ve eleman kuralları (yaprak yerleşimi, başak aralığı, ayrılma, kesişimde açılma, tabla ve kabuk yönleri, beden etkileri), sonsuz katman kuralları ve karşılaştırma için konka/obruk kuralları.
 
 ## Doğrulama durumu (dürüst not)
 

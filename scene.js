@@ -17,7 +17,7 @@
 import * as THREE from 'three';
 import { SCALE_DENOMINATOR, ViewMode, worldScaleFor } from './scale.js';
 import { volatilityAt } from './body.js';
-import { createTerrain, SITES } from './terrain.js';
+import { createTerrain, SITES, PEAKS, axisZ } from './terrain.js';
 import {
   parseProcessedCsv, buildMapping, sampleAt, segmentize, segmentIndexAt, lapBounds,
   calmStrengthAt, speedFactorAt, MAPPING, LAPS, SCENT_NAMES,
@@ -174,7 +174,7 @@ export async function buildWorld(scene, { csvUrl = './eeg_processed.csv' } = {})
     TER.n = 0;
     const n = Math.min(c.n, 339000);
     // tür: 0 kontur, 1 her 200 m, 2 tavan (meditasyon), 3 kesişme halkası, 4 lavanta sırası, 5 bez halkası, 6 nehir, 7 deniz seviyesi, 8 koku sınırı
-    const KC = [[0.6, 0.57, 0.52], [1.0, 0.95, 0.86], [0.62, 0.7, 0.8], [0.85, 0.92, 1.0], [0.9, 0.86, 0.78], [0.9, 0.86, 0.78], [0.55, 0.66, 0.8], [0.22, 0.21, 0.2], [1.0, 0.95, 0.86], [0.75, 0.72, 0.66], [0.85, 0.81, 0.74]];
+    const KC = [[0.6, 0.57, 0.52], [1.0, 0.95, 0.86], [0.62, 0.7, 0.8], [0.85, 0.92, 1.0], [0.9, 0.86, 0.78], [0.9, 0.86, 0.78], [0.55, 0.66, 0.8], [0.22, 0.21, 0.2], [1.0, 0.95, 0.86], [0.75, 0.72, 0.66], [0.85, 0.81, 0.74], [0.82, 0.6, 0.5], [1.0, 0.8, 0.66]];
     for (let i = 0; i < n; i++) vert(TER, c.pos[i * 3], c.pos[i * 3 + 1], c.pos[i * 3 + 2], KC[c.kind[i]]);
     TER.geo.setDrawRange(0, TER.n);
     TER.dirty = true;
@@ -198,23 +198,28 @@ export async function buildWorld(scene, { csvUrl = './eeg_processed.csv' } = {})
     demoRoot.add(m);
     return m;
   }
-  // Başlangıç: kaydın kendisi. Şehir adı yok; üç bitki Türkiye'de yetiştikleri yerde.
+  // Başlangıç: kaydın kendisi, Datça Yarımadası'nın ortasında. Üç Datça bitkisi yetiştikleri yamaçlarda.
   const tagAt = (lines, w, h, x, z, up) => placeTag(lines, w, h, x, TR.H(x, z) + up, z);
   tagAt([{ text: 'STUDENT_A · 4 min 44 s · 7 scents', size: 60, bold: true }, { text: 'the recording, in rings · 3 s = 5 cm', size: 34 }, { text: 'floor: attention · ceiling: meditation', size: 32, color: 'rgba(200,196,188,0.85)' }], 1.9, 0.42, 0.35, -0.6, 0.7);
   SITES.forEach((st, k) => {
     const q = TR.sites[k]; const d = Math.hypot(q.x, q.z);
-    const ox = q.x - (q.x / d) * 4.6; const oz = q.z - (q.z / d) * 4.6; // eteğinde, başlangıca bakan yüzde
-    tagAt([{ text: st.name, size: 66, bold: true }, { text: `${st.place} · ${st.alt[0]}–${st.alt[1]} m`, size: 40 },
+    const ox = q.x - (q.x / d) * 3.4; const oz = q.z - (q.z / d) * 3.4; // eteğinde, başlangıca bakan yüzde
+    tagAt([{ text: st.name, size: 66, bold: true }, { text: `${st.place} · ${st.altText}`, size: 40 },
       ...st.lines.map((t) => ({ text: t, size: 30, color: 'rgba(200,196,188,0.85)' })),
       { text: `fed by 7 flows: the ${['base', 'middle', 'top'][k]} note of every scent`, size: 30 }], 2.4, 0.8, ox, oz, 1.9);
   });
   // akışların anahtarı
   tagAt([{ text: '21 SCENT FLOWS · each scent splits into its top, middle and base note', size: 40, bold: true },
     { text: 'note phases: a model (top first, base last), not measured · flow width = attention in that phase', size: 30 },
-    { text: 'walls from the plant: citrus tall and see-through · lavender middle · cedar low and closed', size: 30, color: 'rgba(200,196,188,0.85)' },
-    { text: 'scent in the air: heavy cedar near the ground and dense · light citrus high and sparse', size: 30, color: 'rgba(200,196,188,0.85)' }], 2.6, 0.42, 0.9, -(TR.ringEnd + 1.3), 1.5);
+    { text: 'walls from the molecule: sage tall and see-through · thyme middle · almond low and closed', size: 30, color: 'rgba(200,196,188,0.85)' },
+    { text: 'scent in the air: sage high and sparse · thyme in the middle · almond, the carrier, on the ground', size: 30, color: 'rgba(200,196,188,0.85)' }], 2.6, 0.42, 0.9, -(TR.ringEnd + 1.3), 1.5);
   // ölçeğin anahtarı: kayıt diskinin kenarında
-  tagAt([{ text: 'height = real altitude ÷ 200 · one line = 40 m · bright line = 200 m', size: 34 }, { text: 'plan: 1 m = 8 km · dots on the ground = sea level', size: 30, color: 'rgba(200,196,188,0.85)' }], 2.2, 0.22, -0.5, TR.ringEnd + 1.2, 1.2);
+  tagAt([{ text: 'height = real altitude ÷ 200 · one line = 40 m · bright line = 200 m', size: 34 }, { text: 'plan: 1 m = 1 km · flat dots = sea · Gökova to the north, the Mediterranean to the south', size: 30, color: 'rgba(200,196,188,0.85)' }], 2.2, 0.22, -0.5, TR.ringEnd + 1.2, 1.2);
+  // iki dağ: batıda kalker, doğuda volkanik
+  PEAKS.forEach((p) => {
+    const z = axisZ(p.x) + 3.2;
+    tagAt([{ text: `${p.name.toUpperCase()} · ${p.alt} m`, size: 54, bold: true }, { text: `${p.rock} · ${(p.alt / 200).toFixed(1)} m high here`, size: 34, color: 'rgba(200,196,188,0.85)' }], 1.6, 0.36, p.x, z, 1.0);
+  });
   // VERİ DUVARI: kaydın bütün verisi tek bir grafikte, diskin kenarında, merkeze bakar.
   // Dikkat (beyaz) ve meditasyon (mavi) eğrileri, sinyal kalitesi (alt şerit), ani yükselişler (▲), ani düşüşler (▼),
   // kesişmeler (ince dikey çizgi) ve koku sınırları. Her pencere 3 sn; değerler cihazın 0–100 skorları.
@@ -417,12 +422,13 @@ export async function buildWorld(scene, { csvUrl = './eeg_processed.csv' } = {})
     { text: 'SCENT TERRAIN · SCENT EEG', size: 58, bold: true },
     { text: 'Student_A · 4 min 44 s · 7 scents', size: 30, color: 'rgba(200,196,188,0.85)' },
     { text: 'An endless terrain of contour lines. Height = real altitude ÷ 200; the ground is sea level.', size: 25 },
-    { text: 'Three plants where they grow in Türkiye: Taurus cedar (Western Taurus), lavandin (Kuyucak), citrus (Çukurova)', size: 22 },
+    { text: 'The Datça Peninsula, abstracted: limestone west (Karadağ 786 m), volcanic east (Bozdağ 1,174 m)', size: 22 },
+    { text: 'Three Datça plants as the three notes: sage (top), thyme (middle), almond (base, the carrier oil)', size: 22 },
     { text: 'Their form follows their morphology, molecule, weight and climate: read the plates at each one', size: 22 },
     { text: 'Here the recording spreads in rings: the floor is attention, the ceiling is meditation', size: 22 },
     { text: 'From the rings, 21 flows walled with dots lead each scent\'s notes to the three plants', size: 22 },
     { text: 'On a plant\'s land: wave to your face and the ground lifts as its scent would · crouch and a pit fills with it', size: 22, color: 'rgba(200,196,188,0.85)' },
-  ], 3.2, 1.45);
+  ], 3.2, 1.55);
   intro.position.set(R(-2.4), R(TR.H(-2.4, 1.6) + 1.7), R(1.6));
   intro.rotation.y = Math.PI / 2 + 0.6;
   demoRoot.add(intro);
