@@ -1,10 +1,10 @@
 <!doctype html>
-<!-- Zen Garden · Obruk · VR · İnci Özdemirci. The Rolling Score garden at the bottom of an obruk drawn in points. On a screen it plays in any current browser. In a VR headset (Meta Quest browser) it opens at 1:1 from an https address; everything it needs is inside this file. -->
+<!-- Zen Garden · VR · İnci Özdemirci. The Rolling Score garden on an open plain drawn in points, running to the horizon. On a screen it plays in any current browser. In a VR headset (Meta Quest browser) it opens at 1:1 from an https address; everything it needs is inside this file. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Zen Garden · Obruk · VR</title>
+<title>Zen Garden · VR</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600&display=swap">
@@ -106,6 +106,14 @@
   .cam { display: flex; align-items: center; gap: 8px; min-width: 0; }
   .cam svg { width: 20px; height: 20px; flex: none; }
   .cam[aria-pressed="true"] { background: var(--ink); color: var(--room); }
+  .handcam { position: absolute; right: 16px; bottom: calc(96px + env(safe-area-inset-bottom, 0px)); width: 200px; padding: 6px; border-radius: 14px; background: var(--glass); border: 1px solid var(--line); z-index: 5; }
+  .handcam-wrap { position: relative; aspect-ratio: 4 / 3; border-radius: 10px; overflow: hidden; background: #000; }
+  .handcam video, .handcam canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+  .handcam-legend { margin: 6px 2px 2px; font-size: 11.5px; line-height: 1.45; color: var(--muted); }
+  .handcam-legend b { color: var(--ink); font-weight: 600; }
+  .hand-cursor { position: fixed; left: 0; top: 0; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 50%; border: 2px solid var(--accent); pointer-events: none; z-index: 20; transition: background .08s, transform .08s; }
+  .hand-cursor.is-down { background: rgba(216, 81, 62, 0.55); transform: scale(0.8); }
+  .enter-vr:disabled { opacity: 0.45; cursor: default; }
 
   button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 
@@ -238,7 +246,19 @@
       <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><ellipse cx="10" cy="10" rx="8" ry="3.4"/><path d="M13.8 5.3 16.4 7l-2.8 1"/><circle cx="10" cy="10" r="1.6" fill="currentColor" stroke="none"/></svg>
       <span class="tool-name">Camera</span>
     </button>
+    <span class="tools-sep" aria-hidden="true"></span>
+    <button class="cam" id="btnHands" type="button" aria-pressed="false" aria-label="Hand tracking with the webcam">
+      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 10V4.8a1.2 1.2 0 0 1 2.4 0V9"/><path d="M8.9 8.6V3.6a1.2 1.2 0 0 1 2.4 0v5"/><path d="M11.3 8.6V4.6a1.2 1.2 0 0 1 2.4 0V10"/><path d="M13.7 9.2a1.2 1.2 0 0 1 2.4 0v2.3a5.6 5.6 0 0 1-5.6 5.6h-.3a5 5 0 0 1-4-2l-2.3-3a1.2 1.2 0 0 1 1.9-1.5l.7.9"/></svg>
+      <span class="tool-name">Hands</span>
+    </button>
   </nav>
+
+  <div class="handcam" id="handCam" hidden>
+    <div class="handcam-wrap"><video id="handVideo" playsinline muted></video><canvas id="handOverlay"></canvas></div>
+    <p class="handcam-legend"><b>Pinch</b> thumb + index: tap or drag<br><b>Pinch and move</b> to throw rolling<br><b>Both hands pinch</b> to zoom and turn<br><span id="handStatus">Starting the camera…</span></p>
+  </div>
+  <div class="hand-cursor" id="handCursor0" hidden></div>
+  <div class="hand-cursor" id="handCursor1" hidden></div>
 
   <p class="hint glass is-gone" id="hint" role="status">Tap the floor to throw a dorodango. Drag before letting go to send it rolling.</p>
 
@@ -246,19 +266,20 @@
     <div class="card" role="dialog" aria-modal="true" aria-labelledby="thTitle">
       <p class="eyebrow">Dorodango, abstracted</p>
       <h1 id="thTitle">Zen Garden</h1>
-      <p class="lede">Here a dorodango is the floor rolled into a ball: dark, polished, drawn with the same red lines. Each one carries its own pattern, and the pattern is a score. As it rolls, every line that meets the floor plays the zone beneath and presses a mark into it. The garden writes down what it hears, then lets it fade. It lies at the bottom of an obruk, a sinkhole open to the night sky, drawn in points like a 3D scan; every sound sends a ring of light up its walls.</p>
+      <p class="lede">Here a dorodango is the floor rolled into a ball: dark, polished, drawn with the same red lines. Each one carries its own pattern, and the pattern is a score. As it rolls, every line that meets the floor plays the zone beneath and presses a mark into it. The garden writes down what it hears, then lets it fade. It lies on an open plain under the night sky, drawn in points like a 3D scan and running to the horizon in every direction; every sound sends a ring of light out across the ground.</p>
       <ol class="steps">
         <li>Turn the sound on.</li>
         <li>Tap the floor to throw a dorodango. Drag before letting go to send it <em>rolling</em>.</li>
         <li>Drag a dorodango to roll it again. Tap one to read its score.</li>
         <li>Move the view yourself: drag the empty space (or right-drag) to orbit, scroll or pinch to zoom, hold Shift to pan.</li>
+        <li><em>With your hands:</em> press Hands at the bottom to use the webcam. Pinch thumb and index finger to tap or drag; pinch with both hands to zoom and turn.</li>
       </ol>
       <p class="vr-how-title">In VR (Meta Quest 3)</p>
       <ul class="steps vr-how">
         <li><em>Walk:</em> left hand, pinch thumb and index finger and hold, you walk where you look. Controller: left stick; right stick turns.</li>
         <li><em>Throw:</em> right hand, point the ray at the floor of light, pinch, then let go. Move your hand while pinching to send it rolling. Controller: trigger.</li>
         <li><em>Push or hold:</em> touch a dorodango with your hand to push it, or point at it and pinch to drag it. Controller: grip button.</li>
-        <li><em>Panel:</em> Garden takes you straight down, Rim back up. Help shows these controls again; B or Y brings the panel to you.</li>
+        <li><em>Panel:</em> Garden takes you to the garden, Start back to where you began. Help shows these controls again; B or Y brings the panel to you.</li>
       </ul>
       <p class="fine">Where it rolls sets the note, its speed sets tempo and loudness, its lines set the rhythm. Rings keep an even beat, a spiral drifts, seeds fall sparse.</p>
       <div class="enter-row">
@@ -616,11 +637,14 @@
     }
   };
 
+  // OPEN = true: no pit, no walls, no stair. The garden lies on an open plain that runs to the horizon in every
+  // direction; you can walk anywhere. Set it to false to bring the obruk back.
+  const OPEN = true;
   const VIEWS = {
     room: { el: 26, az: -28, elP: 56, azP: -12, ty: PLAT_H + 0.4, name: 'Room' },
     eye:  { eye: true, name: 'Eye level' },
     top:  { el: 89.4, az: 0, elP: 89.4, azP: 0, ty: PLAT_H, name: 'Top' },
-    obruk: { el: 13, az: -32, elP: 20, azP: -14, ty: 5.5, name: 'Obruk', cave: true }
+    obruk: OPEN ? { el: 16, az: -32, elP: 22, azP: -14, ty: 0.6, name: 'Plain', cave: true } : { el: 13, az: -32, elP: 20, azP: -14, ty: 5.5, name: 'Obruk', cave: true }
   };
   const VIEW_ORDER = ['room', 'eye', 'top', 'obruk'];
   const cam = { key: 'room', free: false, cur: null, from: null, to: null, t0: 0, dur: 1000 };
@@ -1635,8 +1659,8 @@
   const TWO_PI = Math.PI * 2;
 
   function caveLayout() {
-    const R0 = Math.max(HX, HZ) + 5.2, D = 11, W = 2.1;
-    const lo = { R0, D, W };
+    const R0 = Math.max(HX, HZ) + 5.2, D = OPEN ? 0 : 11, W = 2.1;
+    const lo = { R0, D, W, open: OPEN };
     // the wall: a shaft a little narrower at the top, wavering, laid down in beds, its lip worn round
     lo.wallR = (th, y) => {
       const c = Math.cos(th), s = Math.sin(th);
@@ -1659,7 +1683,12 @@
       return { th, y, rout, rin: rout - W };
     };
     // you start on the steppe a few steps back from the rim, facing the pit; the garden is at the bottom
-    lo.start = { x: 0, z: lo.rimR(Math.PI / 2) + 2.4, y: D, yaw: 0 };
+    lo.start = OPEN ? { x: 0, z: HZ + 4.5, y: 0, yaw: 0 } : { x: 0, z: lo.rimR(Math.PI / 2) + 2.4, y: D, yaw: 0 };
+    // the stair's two ends are marked by standing stones: [angle, radius, ground height, height]
+    {
+      const e0 = lo.rampEdge(0), e1 = lo.rampEdge(1), thS = e0.th + 0.04, thE = e1.th - 2.2 / ((e1.rin + e1.rout) / 2);
+      lo.posts = OPEN ? [] : [[thS, e0.rin + 0.18, D, 1.05], [thS, lo.rimR(e0.th) + 1.75, D, 1.05], [thE, e1.rin - 0.2, 0, 0.9], [thE, e1.rout - 0.1, 0, 0.9]];
+    }
     lo.garden = { x: 0, z: HZ + 1.25, y: 0, yaw: 0 };
     // a low moon behind you at the rim: it lights the far wall down to a shadow line, never the floor
     const me = 25 * Math.PI / 180;
@@ -1668,7 +1697,7 @@
     // fallen blocks at the foot of the wall, clear of the platform, of the path where it runs low, and of the way to the garden
     lo.rocks = [];
     const tEnd = lo.rampEdge(1);
-    for (let tries = 0; tries < 600 && lo.rocks.length < 10; tries++) {
+    for (let tries = 0; tries < (OPEN ? 0 : 600) && lo.rocks.length < 10; tries++) {
       const th = R() * TWO_PI, r = 0.4 + 0.9 * R() * R();
       const d = lo.floorR(th) - r * 0.7 - 0.25 - R() * 1.4;
       const x = Math.cos(th) * d, z = Math.sin(th) * d;
@@ -1682,15 +1711,15 @@
     }
     // trees on the steppe: one near the rim on your left, a few further off
     const tl = Math.PI / 2 + 0.62;
-    lo.trees = [{ x: Math.cos(tl) * (lo.rimR(tl) + 3.2), z: Math.sin(tl) * (lo.rimR(tl) + 3.2), h: 4.6, seed: 77 }];
-    for (let tries = 0; tries < 300 && lo.trees.length < 5; tries++) {
-      const th = R() * TWO_PI, d = lo.rimR(th) + 6 + R() * 18;
+    lo.trees = OPEN ? [] : [{ x: Math.cos(tl) * (lo.rimR(tl) + 3.2), z: Math.sin(tl) * (lo.rimR(tl) + 3.2), h: 4.6, seed: 77 }];
+    for (let tries = 0; tries < 300 && lo.trees.length < (OPEN ? 4 : 5); tries++) {
+      const th = R() * TWO_PI, d = OPEN ? 22 + R() * 45 : lo.rimR(th) + 6 + R() * 18;
       const x = Math.cos(th) * d, z = Math.sin(th) * d;
       if (Math.hypot(x - lo.start.x, z - lo.start.z) < 4 || lo.trees.some((t) => Math.hypot(t.x - x, t.z - z) < 7)) continue;
       lo.trees.push({ x, z, h: 3.2 + 2.6 * R(), seed: R() * 1000 });
     }
-    const B = R0 + 2.5;
-    lo.box = [-B, B, -B, B, D + 1];
+    const B = OPEN ? 26 : R0 + 2.5;
+    lo.box = OPEN ? [-B, B, -B, B, 1.5] : [-B, B, -B, B, D + 1];
     return lo;
   }
 
@@ -1743,6 +1772,32 @@
     const onPlatform = (x, z, m) => Math.abs(x) < HX + m && Math.abs(z) < HZ + m;
     const inRock = (x, y, z) => lo.rocks.some((q) => (x - q.x) ** 2 + (z - q.z) ** 2 + (y * 0.8) ** 2 < (q.r * 0.85) ** 2);
 
+    if (lo.open) {
+      // THE OPEN PLAIN: dense round the garden, thinning out with distance all the way to the horizon (~240 m).
+      // No edge anywhere: it fades into the night rather than stopping.
+      const NG = Math.round(300000 * density + 30000);
+      for (let k = 0; k < NG; k++) {
+        // one smooth fall-off from the garden outwards: no ring, no edge
+        const r = Math.min(240, (Math.max(HX, HZ) + 0.3) * Math.sqrt(R()) * 0.6 - 18 * Math.log(1 - R() * 0.9999));
+        const th = R() * TWO_PI, x = Math.cos(th) * r, z = Math.sin(th) * r;
+        if (onPlatform(x, z, 0.03)) continue;
+        const y = r < 30 ? floorBump(x, z) : 0.01 + 0.03 * Math.max(0, noise3(x * 0.3, 2.2, z * 0.3));
+        if (R() < Math.exp(-r / 16)) put(x, y, z, 0, 1, 0, CK.FLOOR, floorAlb(x, z), bake(x, y, z, 0, 1, 0, true));
+        else put(x, y, z, 0, 1, 0, CK.GROUND, 0.34 + 0.18 * noise3(x * 0.7, 1.1, z * 0.7) + (R() - 0.5) * 0.2, bake(x, y, z, 0, 1, 0, true));
+        if (r > 8 && R() < 0.05) {
+          const hgt = 0.08 + 0.3 * R(), lean = (R() - 0.5) * 0.12, steps = 1 + Math.floor(hgt / 0.08);
+          for (let q = 1; q <= steps; q++) { const f = q / steps; put(x + lean * f * f, y + hgt * f, z + lean * 0.6 * f * f, 0, 1, 0, CK.GRASS, 0.5 + 0.3 * R(), bake(x, y, z, 0.2, 0.95, 0.2, true)); }
+        }
+        if ((k & 4095) === 4095) await pause();
+      }
+      // a little dust in the air round the garden
+      for (let k = 0; k < 2400 * density + 300; k++) {
+        const th = R() * TWO_PI, r = Math.sqrt(R()) * 16, y = 0.3 + R() * 5;
+        const x = Math.cos(th) * r, z = Math.sin(th) * r;
+        if (onPlatform(x, z, 0) && y < PLAT_H + 0.1) continue;
+        put(x, y, z, 0, 1, 0, CK.DUST, 0.4 + 0.6 * R(), [0.07, 0]);
+      }
+    } else {
     // the wall, all the way round and up to the lip
     await sampleSurf((a, b, out) => {
       const th = a * TWO_PI, y = b * D, r = lo.wallR(th, y);
@@ -1761,8 +1816,13 @@
       return true;
     };
     const L = lo.turn * (lo.R0 - lo.W / 2);
+    // real steps: each tread is flat; it drops one riser (~17 cm) at the next step's edge
+    const NSTEP = Math.round(D / 0.17);
+    const stepY = (t) => D * (1 - Math.min(NSTEP, Math.floor(t * NSTEP + 1e-6)) / NSTEP);
     await sampleSurf((a, b, out) => T(a, b, out, 0.005), Math.ceil(L / 0.15), 14, DN * 1.7, R, (x, y, z) => {
-      put(x, y, z, 0, 1, 0, CK.ROCK, floorAlb(x, z) * 0.95, bake(x, y, z, 0, 1, 0, false));
+      const t = lo.rampT(Math.atan2(z, x));
+      const ys = (t === null ? y : stepY(t)) + 0.005;
+      put(x, ys, z, 0, 1, 0, CK.ROCK, floorAlb(x, z) * 0.95, bake(x, ys, z, 0, 1, 0, false));
     }, pause);
     await sampleSurf((a, b, out) => T(a, b, out, -0.5), Math.ceil(L / 0.25), 10, DN * 0.45, R, (x, y, z) => {
       put(x, y, z, 0, -1, 0, CK.ROCK, rockAlb(x, y, z) * 0.8, bake(x, y, z, 0, -1, 0, false));
@@ -1792,18 +1852,69 @@
       const l = Math.hypot(x, z), nx = x / l, nz = z / l;
       put(x, y, z, nx, 0, nz, CK.ROCK, rockAlb(x, y, z), bake(x, y, z, nx, 0, nz, false));
     }, pause);
-    // steps: the edge of each one picked out across the tread
-    {
-      const steps = Math.round(D / 0.17);
-      for (let k = 1; k < steps; k++) {
-        const t = k / steps, e = lo.rampEdge(t);
-        const cnt = Math.round(36 * density + 8);
-        for (let m = 0; m < cnt; m++) {
-          const r = e.rin + 0.3 + R() * (lo.W - 0.3), y = e.y + 0.012;
-          const x = Math.cos(e.th) * r, z = Math.sin(e.th) * r;
-          put(x, y, z, 0, 1, 0, CK.ROCK, 0.95, bake(x, y, z, 0, 1, 0, false));
-        }
+    // steps: a riser at every step, its nosing picked out across the tread
+    for (let k = 1; k <= NSTEP; k++) {
+      const t = k / NSTEP, e = lo.rampEdge(t);
+      const yTop = D * (1 - (k - 1) / NSTEP), yBot = D * (1 - k / NSTEP);
+      const cnt = Math.round(40 * density + 10);
+      for (let m = 0; m < cnt; m++) {
+        const r = e.rin + 0.3 + R() * (lo.W - 0.3);
+        const nose = m < cnt * 0.45;
+        const y = nose ? yTop + 0.006 : yBot + R() * (yTop - yBot);
+        const x = Math.cos(e.th) * r, z = Math.sin(e.th) * r;
+        put(x, y, z, 0, nose ? 1 : 0, 0, CK.ROCK, nose ? 0.95 : rockAlb(x, y, z) * 0.85, bake(x, y, z, 0, 1, 0, false));
       }
+    }
+    // the two ends of the path: a paved landing at the rim where it begins, one on the pit floor where it ends,
+    // each with a threshold line and a pair of standing stones, so the stair has a start and an end
+    const pave = (x, z) => {
+      const gx = Math.abs(((x * 2.2) % 1 + 1) % 1 - 0.5), gz = Math.abs(((z * 2.2) % 1 + 1) % 1 - 0.5);
+      return Math.min(gx, gz) < 0.06 ? 0.45 : 0.88 + (R() - 0.5) * 0.12;
+    };
+    const landing = (th0, dir, len, rin, rout, y, nPts) => {
+      // th0: where the stair meets it; dir: +1/-1 which way it extends along the wall; len: metres along the wall
+      const rm = (rin + rout) / 2, span = len / rm;
+      for (let m = 0; m < nPts; m++) {
+        const th = th0 + dir * R() * span, r = rin + R() * (rout - rin);
+        const x = Math.cos(th) * r, z = Math.sin(th) * r;
+        put(x, y + 0.008, z, 0, 1, 0, CK.ROCK, pave(x, z), bake(x, y, z, 0, 1, 0, false));
+      }
+    };
+    const threshold = (th, rin, rout, y) => {
+      for (let m = 0; m < 260 * density + 40; m++) {
+        const r = rin + R() * (rout - rin), x = Math.cos(th) * r, z = Math.sin(th) * r;
+        put(x, y + 0.012, z, 0, 1, 0, CK.ROCK, 1, bake(x, y, z, 0, 1, 0, false));
+      }
+    };
+    const post = (th, r, y, h) => {
+      const cx = Math.cos(th) * r, cz = Math.sin(th) * r, rad = 0.16;
+      for (let m = 0; m < Math.round(900 * density + 120); m++) {
+        const a = R() * TWO_PI, v = R();
+        const taper = 1 - 0.25 * v, bump = 1 + 0.12 * noise3(cx * 5 + Math.cos(a), v * 4, cz * 5 + Math.sin(a));
+        const x = cx + Math.cos(a) * rad * taper * bump, z = cz + Math.sin(a) * rad * taper * bump, yy = y + v * h;
+        put(x, yy, z, Math.cos(a), 0, Math.sin(a), CK.ROCK, rockAlb(x, yy, z) * 1.1, bake(x, yy, z, Math.cos(a), 0, Math.sin(a), false));
+      }
+      for (let m = 0; m < 120 * density + 20; m++) { // its top
+        const a = R() * TWO_PI, q = Math.sqrt(R()) * rad * 0.75;
+        const x = cx + Math.cos(a) * q, z = cz + Math.sin(a) * q;
+        put(x, y + h, z, 0, 1, 0, CK.ROCK, 1, bake(x, y + h, z, 0, 1, 0, false));
+      }
+    };
+    {
+      // start: on the steppe at the rim, right where the stair leaves it
+      const e0 = lo.rampEdge(0), rRim = lo.rimR(e0.th);
+      const thS = e0.th + 0.04;
+      for (let m = 0; m < Math.round(DN * 7); m++) {
+        const th = e0.th + (R() - 0.2) * (lo.W / rRim), r = e0.rin + 0.3 + R() * (rRim + 1.8 - e0.rin - 0.3);
+        const x = Math.cos(th) * r, z = Math.sin(th) * r;
+        put(x, D + 0.01, z, 0, 1, 0, CK.ROCK, pave(x, z), bake(x, D, z, 0, 1, 0, true));
+      }
+      threshold(thS, e0.rin + 0.3, e0.rout, D);
+      // end: on the pit floor, the landing carries on a little past the last step
+      const e1 = lo.rampEdge(1);
+      landing(e1.th, -1, 2.2, e1.rin - 0.4, e1.rout, 0, Math.round(DN * 9));
+      threshold(e1.th, e1.rin + 0.3, e1.rout, 0);
+      for (const q of lo.posts) post(q[0], q[1], q[2], q[3]);
     }
     await pause();
     // the floor of the pit, round the platform
@@ -1862,6 +1973,7 @@
         }
       }
     }, pause);
+    } // end of the obruk (closed) build
     // trees
     for (const tr of lo.trees) {
       const TR = caveRand(tr.seed | 0), gy = D, pts = [];
@@ -1903,7 +2015,7 @@
       for (const p of pts) put(p[0], p[1], p[2], p[3], p[4], p[5], CK.TREE, 0.55 + 0.3 * R(), bake(p[0], p[1], p[2], p[3], p[4], p[5], true));
     }
     // hills on the horizon, all the way round
-    for (let k = 0; k < 24000 * density; k++) {
+    for (let k = 0; k < (lo.open ? 0 : 24000 * density); k++) {
       const ang = R() * TWO_PI, dist = 62 + R() * 18;
       const x = Math.cos(ang) * dist, z = Math.sin(ang) * dist;
       const top = 3 + 8 * (0.5 + 0.5 * noise3(Math.cos(ang) * 2.2, 5.5, Math.sin(ang) * 2.2)) + 2.5 * noise3(Math.cos(ang) * 7, 1.1, Math.sin(ang) * 7);
@@ -1943,6 +2055,7 @@
 
   // the dark shell: just behind the rock and under the steppe, so nothing shows through them
   function caveShell(lo) {
+    if (lo.open) return { wall: new Float32Array(0), ground: new Float32Array(0) };
     let v = [];
     const tri = (a, b, c) => v.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
     const grid = (fn, na, nb) => {
@@ -2195,7 +2308,7 @@
   function caveCut(c) {
     camCutP[3] = 0; camCutY = 1e4;
     const lo = CAVE.lo;
-    if (!lo) return;
+    if (!lo || lo.open) return;
     const dx = c.tx - camEye[0], dz = c.tz - camEye[2], l = Math.hypot(dx, dz) || 1;
     if (VIEWS[cam.key].cave) { camCutP[0] = dx / l; camCutP[1] = dz / l; camCutP[2] = (c.tx * dx + c.tz * dz) / l; camCutP[3] = 1; return; }
     if (c.el > 1.15) { camCutY = 2.3; return; }
@@ -2250,8 +2363,13 @@
     const lo = CAVE.lo;
     const plat = Math.abs(x) < HX - 0.12 && Math.abs(z) < HZ - 0.12;
     if (!lo) return plat ? PLAT_H : 0;
+    if (lo.open) {
+      for (const t of lo.trees) if (Math.hypot(x - t.x, z - t.z) < 0.45) return null;
+      return plat ? PLAT_H : 0;
+    }
     for (const q of lo.rocks) if (hf < q.r * 1.4 && Math.hypot(x - q.x, z - q.z) < q.r * 0.95 + 0.25) return null;
     for (const t of lo.trees) if (hf > lo.D - 1 && Math.hypot(x - t.x, z - t.z) < 0.45) return null;
+    for (const q of lo.posts || []) if (Math.abs(hf - q[2]) < 1.2 && Math.hypot(x - Math.cos(q[0]) * q[1], z - Math.sin(q[0]) * q[1]) < 0.32) return null;
     const r = Math.hypot(x, z), th = Math.atan2(z, x);
     let best = null, bd = 0.6;
     const take = (h) => { const d = Math.abs(h - hf); if (d < bd) { bd = d; best = h; } };
@@ -2269,7 +2387,7 @@
     return best;
   }
   function caveWalkable(x, z) { return caveGround(x, z, XR.rig.y) !== null; }
-  function caveAtBottom(x, z) { return !CAVE.lo || (XR.rig.y < 1.2 && Math.hypot(x, z) < CAVE.lo.R0 - 0.3); }
+  function caveAtBottom(x, z) { return !CAVE.lo || CAVE.lo.open || (XR.rig.y < 1.2 && Math.hypot(x, z) < CAVE.lo.R0 - 0.3); }
 
   // the obruk's own sounds: wind over the rim, crickets in the steppe, water seeping at the foot of the wall
   function caveSounds(ac, master, conv, noise, api) {
@@ -3503,19 +3621,21 @@
   }
   function setVRUI(ok, why) {
     vrPill.hidden = !ok;
-    vrEnterBtn.hidden = !ok;
+    vrEnterBtn.hidden = false;
+    vrEnterBtn.disabled = !ok;
+    vrEnterBtn.title = ok ? '' : 'VR opens in a headset browser (Meta Quest 3)';
     // in a headset, the way in comes first: the buttons move up above the steps for the screen
     const row = vrEnterBtn.parentElement, steps = thresholdEl.querySelector('.steps');
     if (ok && row && steps && row.compareDocumentPosition(steps) & Node.DOCUMENT_POSITION_PRECEDING) { steps.before(row); row.after(vrNoteEl); }
     enterBtn.classList.toggle('alt', ok);
     enterBtn.textContent = ok ? 'Stay on the screen' : 'Step into the garden';
     vrNoteEl.textContent = ok
-      ? 'In the headset you start at the rim of an obruk, at night: pinch with your left hand, or use the stick, to walk; a path spirals down the wall to the garden. Point at the floor of light and pinch, or pull the trigger, to throw; touch a dorodango to push it.'
+      ? (OPEN ? 'In the headset you stand on an open plain at night, a few steps from the garden; the ground runs to the horizon in every direction. Pinch with your left hand, or use the stick, to walk anywhere. Point at the floor of light and pinch, or pull the trigger, to throw; touch a dorodango to push it.' : 'In the headset you start at the rim of an obruk, at night: pinch with your left hand, or use the stick, to walk; a path spirals down the wall to the garden. Point at the floor of light and pinch, or pull the trigger, to throw; touch a dorodango to push it.')
       : why === 'insecure'
         ? 'VR needs this page on an https address. Here it plays on the screen.'
         : why === 'framed'
         ? 'VR can’t open from inside another page. Open this page on its own address to step in; here it plays on the screen.'
-        : 'Open this page in a VR headset’s browser (Meta Quest) to step into it at 1:1. Here it plays on the screen.';
+        : 'Enter VR works in a VR headset’s browser (Meta Quest 3): open this same address there to step in at 1:1. On this computer, turn on Hands below to play with your hands through the webcam.';
   }
 
   /* entering and leaving */
@@ -3561,7 +3681,7 @@
     hideHint();
     hideTag();
     XR.help = true; XR.helpDirty = true;
-    xrHint('You stand at the rim of an obruk. Walk to the edge and look down: the garden glows at the bottom. The path on your right spirals down the wall; Garden, on this panel, takes you straight there.', 22000);
+    xrHint(OPEN ? 'You stand on an open plain at night. The garden glows in front of you; the ground runs on to the horizon in every direction, and you can walk anywhere.' : 'You stand at the rim of an obruk. Walk to the edge and look down: the garden glows at the bottom. The path on your right spirals down the wall; Garden, on this panel, takes you straight there.', 22000);
     // the obruk arrives around you like a scan
     caveRevealFrom([st0.x, st0.y + 1.6, st0.z]);
     session.requestAnimationFrame(xrFrame);
@@ -4036,7 +4156,7 @@
       ['Walk', 'Left hand: pinch thumb + index and hold. You walk where you look. Controller: left stick, right stick turns.'],
       ['Throw', 'Right hand: point the ray at the floor of light, pinch, let go. Move while pinching to roll it. Controller: trigger.'],
       ['Push', 'Touch a dorodango with your hand to push it. Point at one and pinch to drag it. Controller: grip.'],
-      ['Panel', 'Garden takes you straight down, Rim back up. B or Y brings the panel to you.']
+      ['Panel', OPEN ? 'Garden takes you to the garden, Start back to where you began. B or Y brings the panel to you.' : 'Garden takes you straight down, Rim back up. B or Y brings the panel to you.']
     ];
     rows.forEach(([k, t], i) => {
       const y = 170 + i * 118;
@@ -4088,7 +4208,7 @@
       c.lineWidth = hov ? 3 : 2; c.strokeStyle = hov ? '#D8513E' : 'rgba(243, 222, 214, 0.2)'; c.stroke();
       c.globalAlpha = disabled ? 0.45 : 1;
       c.fillStyle = on ? '#120908' : '#F3E9E5'; c.font = '600 27px ' + SANS;
-      c.fillText(B.id === 'travel' ? (XR.atBottom ? 'Rim' : 'Garden') : B.label, r.x + 16, r.y + 48);
+      c.fillText(B.id === 'travel' ? (XR.atBottom ? (OPEN ? 'Start' : 'Rim') : 'Garden') : B.label, r.x + 16, r.y + 48);
       const sub = B.id === 'score' ? (forcedType >= 0 ? SCORES[forcedType].name : 'shuffled') : B.id === 'beneath' ? (showLayers ? 'showing' : 'zones, notes')
         : B.id === 'travel' ? (XR.atBottom ? 'back up' : 'take me down') : B.sub;
       c.fillStyle = on ? '#5A4A45' : '#A9948D'; c.font = '500 17px ' + SANS;
@@ -4244,6 +4364,97 @@
   if (!glOK) { glNote.hidden = false; enterBtn.hidden = true; }
   layout();
   checkXR();
+})();
+</script>
+<script>
+/* Webcam hand tracking on the screen (MediaPipe Hand Landmarker).
+   Each hand drives a cursor; a thumb + index pinch acts as a finger on the canvas,
+   so it throws, rolls and orbits exactly like the mouse or a touch screen. */
+(() => {
+  const VISION = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+  const MODEL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+  const PRESS = 0.32, RELEASE = 0.48, SMOOTH = 0.45;
+  const $ = (id) => document.getElementById(id);
+  const btn = $('btnHands'), box = $('handCam'), video = $('handVideo'), overlay = $('handOverlay'), status = $('handStatus'), cv = $('garden');
+  const cursors = [$('handCursor0'), $('handCursor1')];
+  const BONES = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+  let landmarker = null, stream = null, on = false, lastT = -1;
+  const st = [0, 1].map((i) => ({ id: 9001 + i, x: 0, y: 0, seen: false, down: false }));
+  const say = (t) => { status.textContent = t; };
+
+  function send(type, h) {
+    if (!cv) return;
+    cv.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: h.id, pointerType: 'touch', isPrimary: h.id === 9001, clientX: h.x, clientY: h.y, button: 0, buttons: type === 'pointerup' ? 0 : 1 }));
+  }
+  function release(h) { if (h.down) { h.down = false; send('pointerup', h); } }
+
+  async function start() {
+    btn.setAttribute('aria-pressed', 'true'); box.hidden = false; on = true;
+    try {
+      say('Starting the camera…');
+      stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' }, audio: false });
+      video.srcObject = stream; await video.play();
+      if (!landmarker) {
+        say('Loading hand tracking…');
+        const { FilesetResolver, HandLandmarker } = await import(VISION + '/vision_bundle.mjs');
+        const files = await FilesetResolver.forVisionTasks(VISION + '/wasm');
+        const make = (delegate) => HandLandmarker.createFromOptions(files, { baseOptions: { modelAssetPath: MODEL, delegate }, runningMode: 'VIDEO', numHands: 2 });
+        try { landmarker = await make('GPU'); } catch (_) { landmarker = await make('CPU'); }
+      }
+      if (!on) return;
+      const enter = $('enter');
+      if (enter && !document.getElementById('threshold').hidden) enter.click();
+      say('Show your hand to the camera.');
+      requestAnimationFrame(loop);
+    } catch (e) {
+      say(e && e.name === 'NotAllowedError' ? 'Camera permission denied. Allow it in the address bar.' : (/fetch|load/i.test((e && e.message) || '') ? 'Hand tracking needs an internet connection to load its model.' : 'Hand tracking could not start (' + ((e && e.message) || 'error') + ').'));
+      stopStream();
+    }
+  }
+  function stopStream() { if (stream) stream.getTracks().forEach((t) => t.stop()); stream = null; video.srcObject = null; }
+  function stop() {
+    on = false; btn.setAttribute('aria-pressed', 'false'); box.hidden = true;
+    st.forEach((h) => { release(h); h.seen = false; }); cursors.forEach((c) => { c.hidden = true; });
+    stopStream();
+  }
+  btn.addEventListener('click', () => (on ? stop() : start()));
+
+  function loop() {
+    if (!on) return;
+    requestAnimationFrame(loop);
+    if (!landmarker || video.readyState < 2 || video.currentTime === lastT) return;
+    lastT = video.currentTime;
+    let res;
+    try { res = landmarker.detectForVideo(video, performance.now()); } catch (_) { return; }
+    const hands = (res.landmarks || []).slice(0, 2);
+    // order hands left to right on screen so each keeps its cursor
+    hands.sort((a, b) => b[0].x - a[0].x);
+    const W = innerWidth, H = innerHeight, aspect = video.videoWidth / Math.max(1, video.videoHeight);
+    const ctx = overlay.getContext('2d');
+    if (overlay.width !== video.videoWidth) { overlay.width = video.videoWidth; overlay.height = video.videoHeight; }
+    ctx.clearRect(0, 0, overlay.width, overlay.height);
+    st.forEach((h, i) => {
+      const p = hands[i];
+      if (!p) { release(h); h.seen = false; cursors[i].hidden = true; return; }
+      const d = (a, b) => Math.hypot((a.x - b.x) * aspect, a.y - b.y);
+      const size = d(p[0], p[9]) || 1e-3, ratio = d(p[4], p[8]) / size;
+      // the point between thumb and index stays still while the fingers close
+      const mx = 1 - (p[4].x + p[8].x) / 2, my = (p[4].y + p[8].y) / 2;
+      const tx = Math.min(1, Math.max(0, (mx - 0.15) / 0.7)) * W, ty = Math.min(1, Math.max(0, (my - 0.12) / 0.66)) * H;
+      h.x = h.seen ? h.x + (tx - h.x) * SMOOTH : tx; h.y = h.seen ? h.y + (ty - h.y) * SMOOTH : ty; h.seen = true;
+      const c = cursors[i]; c.hidden = false; c.style.transform = `translate(${h.x}px, ${h.y}px)` + (h.down ? ' scale(0.8)' : '');
+      if (!h.down && ratio < PRESS) { h.down = true; send('pointerdown', h); }
+      else if (h.down && ratio > RELEASE) release(h);
+      else if (h.down) send('pointermove', h);
+      c.classList.toggle('is-down', h.down);
+      ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(243,233,229,0.85)'; ctx.beginPath();
+      for (const [a, b] of BONES) { ctx.moveTo(p[a].x * overlay.width, p[a].y * overlay.height); ctx.lineTo(p[b].x * overlay.width, p[b].y * overlay.height); }
+      ctx.stroke();
+      ctx.fillStyle = h.down ? '#F2A27E' : '#D8513E';
+      for (const k of [4, 8]) { ctx.beginPath(); ctx.arc(p[k].x * overlay.width, p[k].y * overlay.height, h.down ? 8 : 5, 0, Math.PI * 2); ctx.fill(); }
+    });
+    say(hands.length ? (st.some((h) => h.down) ? 'Pinching' : hands.length + (hands.length > 1 ? ' hands' : ' hand') + ' tracked · pinch to act') : 'Show your hand to the camera.');
+  }
 })();
 </script>
 </body>
