@@ -89,10 +89,12 @@ export class Waft {
 }
 
 export const BODY_DEFAULTS = Object.freeze({
-  standHeight: 1.6,   // başlangıç tahmini (m)
-  minStand: 1.2,
-  crouchStart: 0.12,  // ayakta duruştan bu kadar aşağısı hâlâ "ayakta"
-  crouchRange: 0.55,  // bunun kadar daha aşağısı tam eğilme
+  standHeight: 1.6,   // başlangıç tahmini (m), kalibrasyon bunu değiştirir
+  minStand: 1.0,
+  calibrate: 2.0,     // ilk 2 sn: "dik dur" — ayakta göz yüksekliği ölçülür
+  crouchRatio: 0.75,  // baş, ayakta yüksekliğin %75'inin altına inince çömelmiş
+  releaseRatio: 0.85, // %85'in üstüne çıkınca kalkmış (arada titreşim açıp kapamaz)
+  handsLowRatio: 0.45, // oturan kullanıcı için: iki bilek ayakta yüksekliğin %45'inin altında
 });
 
 export class BodySense {
@@ -100,17 +102,38 @@ export class BodySense {
     this.opts = { ...BODY_DEFAULTS, ...opts };
     this.stand = this.opts.standHeight;
     this.crouch = 0;
+    this.t = 0; this.calMax = 0; this.down = false; this.active = false; this.held = 0;
   }
 
-  /** @param {{head: [number, number, number]}} input  takip uzayında baş konumu (m) */
-  update({ head }, dt) {
+  /** Kalibrasyonu yeniden başlat (VR'a girerken). */
+  recalibrate() { this.t = 0; this.calMax = 0; this.down = false; this.held = 0; }
+
+  /**
+   * @param {{head: [number, number, number], wrists?: number[]}} input  takip uzayında baş konumu (m), bilek yükseklikleri
+   * Döndürür { crouch 0…1, stand, active, held (sn), calibrating }. Süre saatle ölçülür (kare sayısıyla değil).
+   */
+  update({ head, wrists }, dt) {
     const o = this.opts;
-    if (!head || !(dt > 0)) return { crouch: this.crouch, stand: this.stand };
-    // ayakta boy: en yüksek baş konumunu izler, çok yavaşça unutur
-    this.stand = Math.max(o.minStand, Math.max(head[1], this.stand - 0.01 * dt));
-    this.crouch = clamp((this.stand - head[1] - o.crouchStart) / o.crouchRange, 0, 1);
-    return { crouch: this.crouch, stand: this.stand };
+    if (!head || !(dt > 0)) return this.state();
+    this.t += dt;
+    if (this.t < o.calibrate) {
+      this.calMax = Math.max(this.calMax, head[1]);
+      this.stand = Math.max(o.minStand, this.calMax);
+    } else {
+      // kalibrasyondan sonra: daha yüksek bir baş konumu görülürse onu al, çok yavaş unut (1 cm/sn)
+      this.stand = Math.max(o.minStand, Math.max(head[1], this.stand - 0.01 * dt));
+    }
+    const ratio = head[1] / this.stand;
+    this.crouch = clamp((1 - ratio) / (1 - o.crouchRatio), 0, 1);
+    if (!this.down && ratio < o.crouchRatio) this.down = true;
+    else if (this.down && ratio > o.releaseRatio) this.down = false;
+    const handsLow = Array.isArray(wrists) && wrists.length === 2 && wrists.every((y) => Number.isFinite(y) && y < this.stand * o.handsLowRatio);
+    this.active = this.t >= o.calibrate && (this.down || handsLow);
+    this.held = this.active ? this.held + dt : 0;
+    return this.state();
   }
+
+  state() { return { crouch: this.crouch, stand: this.stand, active: this.active, held: this.held, calibrating: this.t < this.opts.calibrate }; }
 }
 
 /**

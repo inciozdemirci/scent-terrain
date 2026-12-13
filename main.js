@@ -63,6 +63,7 @@ function useGestureProfile(name) {
 }
 const waft = new Waft();
 const bodySense = new BodySense();
+let wasPresentingBody = false;
 const desktopHands = new DesktopHands({ video: $('cam-video'), overlay: $('cam-overlay') });
 
 function readGestureParams() {
@@ -88,6 +89,7 @@ new ResizeObserver(onResize).observe(viewport);
 
 showMessage('Loading scene…');
 const world = await buildWorld(scene, { csvUrl: './eeg_processed.csv' });
+window.__sceneReady = true;
 if (world.dataError) showMessage(world.dataError, 'error');
 else showMessage('');
 const map = world.map;
@@ -142,6 +144,7 @@ function resetPosition() {
 /** Kaydın bir anına git: zamanı ayarla, insan ölçeğinde kullanıcıyı tünelde o noktaya taşı. */
 function jumpTo(t, { lookUp = 0 } = {}) {
   playT = Math.max(0, Math.min(DURATION, t));
+  world.setTime(playT);
   if (mode === ViewMode.HUMAN) {
     const p = world.worldPointAtTime(playT);
     rig.position.x = p.x;
@@ -223,7 +226,13 @@ vrBtn.addEventListener('click', async () => {
 
 // --- masaüstü kamera ----------------------------------------------------------------
 const dialog = $('cam-consent');
-$('btn-cam-start').addEventListener('click', () => {
+// Claude'un sayfa çerçevesi kamerayı her zaman reddeder; el tanıma modeli de oradan indirilemez.
+// Böyle bir çerçevedeysek düğme kamerayı çalıştırabilen adrese (GitHub Pages) yönlendirir.
+const PAGES_URL = 'https://inciozdemirci.github.io/scent-eeg/';
+const inFrame = (() => { try { return window.self !== window.top; } catch { return true; } })();
+const camBlocked = inFrame && !/github\.io$/.test(location.hostname);
+// Düğme her yerde kamerayı dener (önceki sürümler gibi); açılamazsa nedenini ve çalışan adresi yazar.
+$('btn-cam-start')?.addEventListener('click', () => {
   if (desktopHands.running) return;
   if (typeof dialog.showModal === 'function') dialog.showModal();
   else startCamera();
@@ -239,7 +248,7 @@ async function startCamera() {
   } catch (e) {
     desktopHands.stop();
     $('cam-box').hidden = true;
-    showMessage(e.message, 'error');
+    showMessage(camBlocked ? `Camera blocked by this viewer (${e.message}). Open the page on its own to use it: ${PAGES_URL}` : e.message, 'error');
   }
 }
 $('btn-cam-stop').addEventListener('click', () => {
@@ -373,6 +382,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyS' && !e.repeat) waft.pulse();
   keys.add(e.code);
   if (e.code === 'KeyR') resetPosition();
+  if (e.code === 'KeyX' && !e.repeat) world.clearTrace();
 });
 window.addEventListener('keyup', (e) => keys.delete(e.code));
 window.addEventListener('blur', () => keys.clear());
@@ -422,6 +432,13 @@ const headQuat = new THREE.Quaternion();
 const lookDir = new THREE.Vector3();
 const lookLocal = new THREE.Vector3();
 let waftWasHigh = false;
+const _to = new THREE.Vector3();
+let wallMsgAt = 0;
+let routeU = 0;          // yol üzerindeki konum (m)
+let routeOn = false;     // katmanlar: yol yok, alan sınırsız
+let layerWas = 0;
+const _hw = new THREE.Vector3();
+const headWorldNow = () => { camera.getWorldPosition(_hw); return _hw; };
 const _mid = new THREE.Vector3();
 let middleWas = false;
 let rideZ = null;
@@ -516,8 +533,11 @@ renderer.setAnimationLoop((time, frame) => {
   const rc = world.recallState();
 
   // 2c) Beden: eğilmek
-  const bd = bodySense.update({ head: presenting ? [headLocal.x, headLocal.y + rigBaseY(), headLocal.z] : [0, camera.position.y, 0] }, dt);
-  world.setBody({ crouch: bd.crouch });
+  const wrists = presenting && hands.left && hands.right ? [hands.left.wrist[1] + rigBaseY(), hands.right.wrist[1] + rigBaseY()] : null;
+  const bd = bodySense.update({ head: presenting ? [headLocal.x, headLocal.y + rigBaseY(), headLocal.z] : [0, camera.position.y, 0], wrists }, dt);
+  if (presenting && !wasPresentingBody) bodySense.recalibrate();
+  wasPresentingBody = presenting;
+  world.setBody({ crouch: bd.crouch, active: bd.active, held: bd.held });
 
   // 2d) VR'da sağ el başparmak + orta parmak: kaydı oynat / durdur (yürümeden ilerlemek için)
   const middleNow = g.right.finger === 'middle';
@@ -540,9 +560,43 @@ renderer.setAnimationLoop((time, frame) => {
     { x: headWorld.x, z: headWorld.z, dir: [lookDir.x, lookDir.y, lookDir.z] },
     cmd, dt, { walkSpeed: baseWalk * slowHere, turnSpeed: LOCOMOTION_DEFAULTS.turnSpeed },
   );
-  rig.position.x = step.rig.x;
-  rig.position.z = step.rig.z;
+  // Dolaşım: alan sınırsız, duvar yok (canStep hep true).
+  let nx = step.rig.x; let nz = step.rig.z;
+  const onRoute = routeOn && mode === ViewMode.HUMAN && (presenting || viewMode === 'eye');
+  if (onRoute) {
+    // YOL: yürüme hareketi seni basamağın ortasındaki rota boyunca taşır. Yola bakarak ileri (dibe doğru),
+    // arkana dönerek geri (kenara doğru) yürürsün. Kayıttan atlama ya da oynatma sonrası en yakın noktaya oturur.
+    const m2w = world.metersToWorld();
+    const here = world.routePoint(routeU);
+    if (Math.hypot(here.x - headWorld.x, here.z - headWorld.z) > 1.5 * m2w) routeU = world.nearestRouteU(headWorld);
+    const mx = step.rig.x - rig.position.x; const mz = step.rig.z - rig.position.z;
+    const dist = Math.hypot(mx, mz);
+    nx = rig.position.x; nz = rig.position.z;
+    if (dist > 1e-7) {
+      const cur = world.routePoint(routeU);
+      const sign = mx * cur.dx + mz * cur.dz >= 0 ? 1 : -1;
+      routeU = Math.min(world.routeLength, Math.max(0, routeU + (sign * dist) / m2w));
+      const to = world.routePoint(routeU);
+      nx = rig.position.x + (to.x - headWorld.x);
+      nz = rig.position.z + (to.z - headWorld.z);
+    }
+  } else if (mode === ViewMode.HUMAN && (nx !== rig.position.x || nz !== rig.position.z)) {
+    const tryStep = (x, z) => world.canStep(headWorld, _to.set(headWorld.x + x - rig.position.x, headWorld.y, headWorld.z + z - rig.position.z));
+    if (!tryStep(nx, nz)) {
+      if (tryStep(nx, rig.position.z)) nz = rig.position.z;          // duvar boyunca kay
+      else if (tryStep(rig.position.x, nz)) nx = rig.position.x;
+      else { nx = rig.position.x; nz = rig.position.z; }
+      if (now - wallMsgAt > 4000) { wallMsgAt = now; showMessage('Blocked.'); }
+    }
+  }
+  rig.position.x = nx;
+  rig.position.z = nz;
   rig.rotation.y = step.rig.yaw;
+  // İz: zemin kendi bıraktığın tortu; üstünden geçerken yükselirsin.
+  if (mode === ViewMode.HUMAN && (presenting || viewMode === 'eye')) {
+    const targetY = rigBaseY() + world.floorAt(headWorld);
+    rig.position.y += (targetY - rig.position.y) * (1 - Math.exp(-dt * 7));
+  }
   const walked = step.speed > 0;
   stillTime = !walked && step.turnRate === 0 ? stillTime + dt : 0;
 
@@ -550,10 +604,14 @@ renderer.setAnimationLoop((time, frame) => {
   const mom = world.momentAt(headWorld);
   if (walked) {
     if (playing) setPlaying(false);
-    if (mom && !mom.entrance && mode === ViewMode.HUMAN) playT = Math.min(DURATION, mom.t);
+    if (mom && mode === ViewMode.HUMAN) playT = Math.min(DURATION, mom.t);
   } else if (playing) {
-    // Kayıt oynuyor: rahat anlarda zaman da yavaşlar (aynı kural).
-    playT += dt * speed * speedFactorAt(playT / WIN, map);
+    // Kayıt oynuyor: her pencere aynı hızda (eski 'rahat anda yavaşla' kuralı kaldırıldı).
+    const prevT = playT;
+    playT += dt * speed;
+    // oynatma sırasında olayları yazıyla açıkla (en fazla birini)
+    const ev = world.events.find((e) => e.t > prevT && e.t <= playT);
+    if (ev) showMessage(ev.text);
     if (playT >= DURATION) { playT = DURATION; setPlaying(false); }
     if (!presenting && mode === ViewMode.HUMAN && viewMode === 'eye') {
       const p = world.worldPointAtTime(playT);
@@ -562,11 +620,8 @@ renderer.setAnimationLoop((time, frame) => {
     }
   }
   // VR'da kayıt oynarken kullanıcıyı yürütmeden taşı: yerinde durup eğilebilir, koklayabilir, dans edebilir.
-  if (presenting && playing && mode === ViewMode.HUMAN) {
-    const p = world.worldPointAtTime(playT);
-    if (rideZ !== null) rig.position.z += p.z - rideZ;
-    rideZ = p.z;
-  } else rideZ = null;
+  // VR'da kayıt oynarken kullanıcı taşınmaz: hayalet yürüyüş etrafında iz bırakır, sen yerinde durup izlersin.
+  rideZ = null;
 
   // Masaüstü görünüm noktaları
   if (!presenting && viewMode !== 'eye') {
@@ -596,10 +651,13 @@ renderer.setAnimationLoop((time, frame) => {
     setText('v-sec', `${Math.floor(playT)} s`);
     setText('v-med', fmt(map.M[i], 0));
     setText('v-att', fmt(map.A[i], 0));
-    setText('v-width', `${fmtTR(halfWidthFor(o) * 2)} m`);
-    setText('v-roof', roofGapFor(o) > 0.15 ? 'open' : 'closed');
-    setText('v-state', calm > 0.35 ? 'Calm moment · slowing' : o < 0.33 ? 'Compression' : o > 0.66 ? 'Release' : 'Transition');
-    $('v-meter').style.left = `${(o * 100).toFixed(1)}%`;
+    const sx = world.sectionAt(playT);
+    const ch = world.changes;
+    setText('v-width', `lifted ${ch.folded} dots · ${ch.piled} pits dug`);
+    setText('v-roof', `${fmtTR(sx.gap, 2)} m floor to ceiling`);
+    setText('v-state', sx.split ? `Crack in the floor · attention rose +${Math.round(sx.split.jump)}` : sx.drop ? `Floor splits · attention fell by ${Math.round(-sx.drop.d)}` : sx.pinch ? 'Attention = meditation · crouch'
+      : 'Floor: attention · ceiling: meditation');
+    $('v-meter').style.left = `${Math.min(100, (sx.gap / 2) * 100).toFixed(1)}%`;
     const sst = world.scentState();
     const dom = sst.seg >= 0 ? (sst.top >= sst.middle && sst.top >= sst.base ? 'top' : sst.middle >= sst.base ? 'middle' : 'base') : null;
     setText('v-layer', ({ top: 'Top notes · light, rising', middle: 'Middle notes · hovering', base: 'Base notes · heavy, sinking' })[sst.layer]);
@@ -615,7 +673,7 @@ renderer.setAnimationLoop((time, frame) => {
   const handsText = presenting
     ? (handCount ? `${handCount} hand(s) detected` : 'no hands')
     : (desktopHands.active ? (handCount ? `${handCount} hand(s) detected` : 'no hands (show them to the camera)') : 'camera off');
-  const roomText = !mom ? 'outside the tunnel' : mom.entrance ? 'entrance' : (mom.seg ? mom.seg.name : 'end of recording');
+  const roomText = !mom ? 'outside' : mom.entrance ? 'entrance' : (mom.seg ? mom.seg.name : 'end of recording');
 
   const moving = g.forward || kb.forward;
   const turning = g.turn || kb.turn;
@@ -627,12 +685,13 @@ renderer.setAnimationLoop((time, frame) => {
   else if (turning === 1) { main = 'TURN RIGHT'; kind = 'go'; }
   else if (turning === -1) { main = 'TURN LEFT'; kind = 'go'; }
   else if (playing) { main = 'PLAYBACK'; kind = 'go'; }
-  if ((moving || playing) && (slowHere < 0.8 || calm > 0.35)) { main = 'CALM MOMENT · SLOWING'; kind = 'calm'; }
   const wafting = wf.level > 0.12;
   if (!moving && !turning) {
     if (rc) { main = `RECALLING ${world.segs[rc.seg].name.toUpperCase()} · ${Math.floor(rc.t)} S`; kind = 'calm'; }
     else if (wafting) { main = 'WAFTING · KEEP WAVING'; kind = 'calm'; }
-    else if (bd.crouch > 0.5) { main = 'CROUCH · BASE NOTES'; kind = 'calm'; }
+    else if (bd.calibrating && presenting) { main = 'STAND STRAIGHT · MEASURING YOUR HEIGHT'; kind = 'calm'; }
+    else if (bd.active) { main = bd.held < 0.6 ? 'CROUCH · HOLD' : 'CROUCH · A PIT OPENS'; kind = 'calm'; }
+
   }
   const sub = `SCENT EEG · ${mode === ViewMode.HUMAN ? 'HUMAN 1:1' : 'MODEL 1:70'}${segI >= 0 ? ` · ${world.segs[segI].name.toUpperCase()} · ${Math.floor(playT)} S` : ''}`;
   const noHandsLong = handsMissing && now - xrStartTime > 4000;
@@ -652,7 +711,7 @@ renderer.setAnimationLoop((time, frame) => {
       scale: scaleLabel(mode),
       eye: `${fmt(eyeReal, 2)} m real → ${fmt(trackingToModel(eyeReal, mode), 5)} model units (1/${SCALE_DENOMINATOR})`,
       room: mom && !mom.entrance ? `${roomText} · ${Math.floor(mom.t)} s` : roomText,
-      space: mom && !mom.entrance ? `width ${fmtTR(mom.width)} m · roof ${mom.roofOpen ? 'open' : 'closed'}` : '—',
+      space: mom ? `${fmtTR(mom.off, 1)} m from the moment's axis · ${fmtTR(mom.gap, 2)} m between the two curves` : '—',
       fps: fmt(fps, 0),
     },
     band: { sub, main, kind, warn: noHandsLong ? 'Put the controllers down and raise your hands into view' : '' },
@@ -665,7 +724,7 @@ renderer.setAnimationLoop((time, frame) => {
       ],
     } : wafting ? (() => {
       const st = world.scentState();
-      if (st.seg < 0) return { title: 'Wafting', lines: ['Walk into a scent cloud and waft it to your face', '', ''] };
+      if (st.seg < 0) return { title: 'Wafting', lines: ['On a plant\'s land, wave toward your face', '', ''] };
       const rec = recorded[st.seg];
       const notes = st.top >= st.middle && st.top >= st.base ? 'top notes · small, fast molecules'
         : st.middle >= st.base ? 'middle notes · hovering molecules' : 'base notes · heavy, slow molecules';
@@ -681,9 +740,10 @@ renderer.setAnimationLoop((time, frame) => {
       title: `${roomText} · second ${Math.floor(mom.t)}`,
       lines: [
         `Meditation ${fmt(mom.meditation, 0)} · Attention ${fmt(mom.attention, 0)}`,
-        `Roof ${mom.roofOpen ? 'open' : 'closed'} · width ${fmtTR(mom.width)} m`,
-        mom.meditation >= 60 ? 'Calm moment: time slows down here'
-          : mom.attention >= 60 ? 'Attention peak: red crystal' : '',
+        `Attention ${fmtTR(mom.yA, 2)} m · meditation ${fmtTR(mom.yM, 2)} m · ${fmtTR(mom.gap, 2)} m apart`,
+        mom.split ? `Crack in the floor: attention rose +${Math.round(mom.split.jump)} between two windows`
+          : mom.drop ? `Floor splits in two: attention fell by ${Math.round(-mom.drop.d)} between two windows`
+          : mom.valid < 0.9 ? `Signal not clean here: ${Math.round(mom.valid * 100)}% of samples valid` : '',
       ],
     } : null,
   });
