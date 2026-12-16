@@ -1,21 +1,23 @@
 # Koku arazisi · Koku deneyi EEG
 ### İçinde yürünen sonsuz topografya · WebXR · Meta Quest 3 · el takibi · 1:70 ölçek
 
-Student_A'nın koku deneyi kaydı (4 dk 44 sn, 7 koku), Datça Yarımadası ve üç Datça bitkisi, yalnızca ışıklı noktalardan
+Student_A'nın koku deneyi kaydı (4 dk 44 sn, 7 koku), Kargı Koyu çevresinin gerçek arazisi ve üç Datça bitkisi, yalnızca ışıklı noktalardan
 eş yükselti çizgileriyle çizilmiş sonsuz bir arazi kurar. Her çizgi 40 m yükseklik farkıdır. Tünel, duvar, sınır yok.
 
 ## Kurallar (`terrain.js`)
-Mekânda şehir adı yok (Himalaya, Fransa, İstanbul geçmez). Yer adı olarak yalnızca dağlar (Karadağ, Bozdağ) ve denizler yazılır.
+Mekânda şehir adı yok (Himalaya, Fransa, İstanbul geçmez). Yer adı olarak yalnızca koy ve eski köy (Kargı Koyu, Eski Datça) yazılır.
 
 | Geometri | Kaynak | Kural |
 |---|---|---|
-| Yükseklik | araştırma | gerçek rakım ÷ 200 · bir çizgi 40 m · parlak çizgi 200 m · düz noktalar = deniz |
-| Yarımada | araştırma | Datça: doğu–batı uzanır, kuzeyi Gökova, güneyi Akdeniz; en geniş 15 km, Balıkaşıran'da < 1 km; plan 1 m = 1 km. Kıyı çizgisi bu ölçülerden yaklaşık kurulur, harita değildir. |
-| Jeoloji | araştırma | batı Mesozoik kalker, Karadağ 786 m → 3,9 m, köşeli · doğu volkanik, Bozdağ 1.174 m → 5,9 m, yuvarlak ve sıcak renk. (Bazı kaynaklar en yüksek tepeyi Kocadağ 1.144–1.162 m verir; akademik kaynaktaki Bozdağ kullanıldı.) |
-| Üst nota · adaçayı | araştırma | *Salvia fruticosa* (syn. *S. triloba*, üç loblu yaprak) → üç loblu tepe · 1,8-sineol ~%55–62, 154 g/mol, kn 176 °C → hafif, uçucu |
-| Orta nota · kekik | araştırma | *Origanum onites* ("bilyalı kekik") → kalker yamaçta 26 yuvarlak tümsek · karvakrol %71–79, 150 g/mol, kn ~237 °C |
-| Alt nota · badem | araştırma + tasarım | Datça Nurlu Bademi (menşe adı, TÜRKPATENT 1504), "dağlık, yüksek ve havadar yer ister" → en yüksek bitki yamacı, setler ve ağaç sıraları. Kokusu benzaldehit (106 g/mol, kn 178 °C) aslında uçucu; badem burada %40–50 uçucu olmayan yağı, yani aromaterapideki **taşıyıcı yağ** rolüyle alt notadır. Bu rol kavramsaldır (tasarım kararı). |
-| Konumlar | tasarım | bitkilerin yarımadadaki yerleri ve tepe yükseklikleri (badem ~600 m, kekik ~320 m, adaçayı ~300 m) yaklaşıktır |
+| Yükseklik | ölçüm | gerçek rakım ÷ 100, plan ile aynı ölçek (gerçek oran) · parlak çizgi her 100 m · en yüksek 7,1 m · düz noktalar = deniz |
+| Yüzey | tasarım (referans: Gloam, S. Arsenault-Brassard) | arazi sürekli bir yüzey; kıvrımlarda (vadi, çukur, yarık) ışık birikir, sırtlar koyu. Noktalar yalnızca 100 m çizgileri, akış duvarları, halkalar ve havadaki kokuyu taşır. |
+| Işık | tasarım | kaydın süresi bir gün: başta şafak, ortada öğle, sonra alacakaranlık ve gece, 4:44'te yeniden şafak. EEG değeri değildir. |
+| Yer | ölçüm | **Kargı Koyu, Datça**: Kargı Koyu – Datça merkez – Eski Datça, enlem 36.685–36.752, boylam 27.630–27.720 (8,0 × 7,4 km). Uydu yükseklik verisi (AWS Terrain Tiles / SRTM, zoom 14), 96 × 96 nokta, `datca-dem.js`. Plan 1 m = 100 m. En yüksek 713 m. Alanın dışı sonsuz deniz. |
+| Başlangıç | tasarım | kayıt halkaları Kargı Koyu dere vadisinde (36.7025 K, 27.6745 D) |
+| Üst nota · adaçayı | araştırma | *Salvia fruticosa* (syn. *S. triloba*, üç loblu yaprak) → batıdaki en yüksek sırtın üstünde üç loblu tepe · 1,8-sineol ~%55–62, 154 g/mol, kn 176 °C → hafif, uçucu |
+| Orta nota · kekik | araştırma | *Origanum onites* ("bilyalı kekik") → Kargı'nın batısındaki kuru yamaçta 26 yuvarlak tümsek · karvakrol %71–79, 150 g/mol, kn ~237 °C |
+| Alt nota · badem | araştırma + tasarım | Datça Nurlu Bademi (menşe adı, TÜRKPATENT 1504), "dağlık, yüksek ve havadar yer ister" → Eski Datça'nın güneybatısındaki gerçek yamaç (~300 m) 40 m'lik setlere (0,4 m) ayrılır, set kenarlarında ağaç sıraları. Kokusu benzaldehit (106 g/mol, kn 178 °C) aslında uçucu; badem burada %40–50 uçucu olmayan yağı, yani aromaterapideki **taşıyıcı yağ** rolüyle alt notadır. Bu rol kavramsaldır (tasarım kararı). |
+| Konumlar | tasarım | badem tescildeki mahallelerden Eski Datça'nın yanında; kekik ve adaçayının yeri yaklaşık |
 | Nokta sıklığı | araştırma + tasarım | alt nota en sık (badem 1,5×), orta 1×, üst seyrek (0,9×) |
 | EEG zemini | ölçüm | dikkat × 0,02 m (±3 pencere ortalaması), halka 5 cm / 3 sn |
 | EEG tavanı | ölçüm | 1,4 m + meditasyon × 0,02 m · kesişmede aralık 1,4 m (27 kez), halka parlak |
@@ -105,7 +107,7 @@ EEG zihin okumaz: dikkat ve meditasyon, tüketici EEG cihazının kendi algoritm
 2. Bu klasörün **içindeki** her şeyi (`index.html`, `css/`, `js/`, `assets/`, `report.html`, `.nojekyll` …) repo'nun kök dizinine yükle. Web arayüzünden yükleyeceksen: **Add file → Upload files**, ardından dosyaları sürükleyip bırak ve **Commit changes**'e bas.
    - `.nojekyll` gizli bir dosya olduğu için sürükle-bırakta görünmeyebilir. Sorun değil, site onsuz da çalışır.
 3. Repo'da **Settings → Pages** sayfasını aç. **Source** olarak "Deploy from a branch" seç, **Branch** olarak `main` ve `/ (root)` seç, sonra **Save**'e bas.
-4. 1–2 dakika sonra sayfanın üstünde link görünecek: `https://inciozdemirci.github.io/scent-eeg/`
+4. 1–2 dakika sonra sayfanın üstünde link görünecek: `https://inciozdemirci.github.io/scent-terrain/`
 
 Tüm yollar göreli (`./js/…`, `./assets/…`) olduğu için site, GitHub Pages alt dizininde sorunsuz çalışıyor.
 

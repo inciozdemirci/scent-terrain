@@ -239,7 +239,7 @@ vrBtn.addEventListener('click', async () => {
 const dialog = $('cam-consent');
 // Claude'un sayfa çerçevesi kamerayı her zaman reddeder; el tanıma modeli de oradan indirilemez.
 // Böyle bir çerçevedeysek düğme kamerayı çalıştırabilen adrese (GitHub Pages) yönlendirir.
-const PAGES_URL = 'https://inciozdemirci.github.io/scent-eeg/';
+const PAGES_URL = 'https://inciozdemirci.github.io/scent-terrain/';
 const inFrame = (() => { try { return window.self !== window.top; } catch { return true; } })();
 const camBlocked = inFrame && !/github\.io$/.test(location.hostname);
 // Düğme her yerde kamerayı dener (önceki sürümler gibi); açılamazsa nedenini ve çalışan adresi yazar.
