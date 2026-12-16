@@ -17,6 +17,26 @@ export const SCENT_NAMES = [
 ];
 /** Bitkilerin uçuculuğu (0 ağır, yavaş · 1 hafif, hızlı) — kokunun bedende nasıl yükseldiğini belirler. */
 export const SCENT_VOLATILITY = [1.0, 0.8, 0.75, 0.55, 0.7, 0.4, 0.25];
+/** Bitkinin taşıdığı koku miktarı: uçucu yağ verimi (%, kuru ya da taze bitki, hidrodistilasyon). LİTERATÜRDEN, yaklaşık.
+ *  Yelpazelerken çıkan partikül sayısı bununla orantılıdır (logaritmik ölçek: tasarım kararı).
+ *  adaçayı  Salvia fruticosa   %2–3,9  (İzmir 3,86; Tekirdağ 2,5–4,3)
+ *  kekik    Thymbra spicata    %1,3–3  (1,58–2,33; Ermenek 2,2–2,96)
+ *  defne    Laurus nobilis     %1,4–2,6 yaprak (Türkiye; 0,4–4,5 aralığı)
+ *  gül      Rosa damascena     %0,025–0,045 taze çiçek (Isparta) → çok az: gül yağı bu yüzden pahalı
+ *  kızılçam Pinus brutia       ~%0,5 (kozalak 0,48; iğne 0,3–0,6)
+ *  zeytin   Olea europaea      %0,04–0,2 yaprak
+ *  badem    Prunus dulcis      tatlı bademde uçucu yağ yok denecek kadar az (kokusu benzaldehit; acı bademde) → spekülatif, iz */
+export const SCENT_OIL = [
+  { latin: 'Salvia fruticosa', pct: 3.0, txt: '2–3.9%' },
+  { latin: 'Thymbra spicata', pct: 2.2, txt: '1.3–3%' },
+  { latin: 'Laurus nobilis', pct: 1.8, txt: '1.4–2.6%' },
+  { latin: 'Rosa damascena', pct: 0.035, txt: '0.03–0.045%' },
+  { latin: 'Pinus brutia', pct: 0.5, txt: '~0.5%' },
+  { latin: 'Olea europaea', pct: 0.1, txt: '0.04–0.2%' },
+  { latin: 'Prunus dulcis', pct: 0.01, txt: 'trace (speculative)' },
+];
+/** 0–1: partikül yoğunluğu = log10(verim) ölçeği, %0,01 → 0,08 · %4 → 1 */
+export const oilDensity = (s) => Math.max(0.08, Math.min(1, (Math.log10(SCENT_OIL[s].pct) + 2) / 2.6));
 
 // --- Eşleme kuralları (proje önerisindeki diyagramla birebir aynı) -------------
 export const MAPPING = Object.freeze({

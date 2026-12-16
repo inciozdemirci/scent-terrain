@@ -1,6 +1,7 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="tr" translate="no">
 <head>
+  <meta name="google" content="notranslate">
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Scent terrain · Scent EEG · WebXR (Quest 3)</title>
@@ -46,6 +47,7 @@
         </div>
         <div class="row">
           <button id="btn-view">Human 1:1 → Model 1:70</button>
+          <button id="btn-palette">Görünüm: Nokta bulutu → Soyut → Yeşil → Kahve</button>
         </div>
         <p class="small">Desktop: W/↑ walk · A/D, ←/→ turn · drag: look · Space: play · Webcam: thumb + index = forward, + pinky = right, + ring = left</p>
         <div id="vr-note" class="small warn"></div>
@@ -75,20 +77,22 @@
         <h3>HOW TO MOVE · HANDS AND BODY</h3>
         <p class="howto-sub">Right hand · walk</p>
         <ol class="gestures">
-          <li><span class="g">Thumb + index</span><span>hold to walk where you face, in any direction; there is no path to follow. Dots you walk through part to the sides and stay parted. The timeline jumps to the moment of the place you are in</span></li>
+          <li><span class="g">Thumb + index</span><span>hold to walk where you face. On the path you move along the recording, second by second; the timeline follows where you are.</span></li>
           <li><span class="g">Thumb + pinky / ring</span><span>turn right / left</span></li>
           <li><span class="g">Thumb + middle</span><span>VR: play or pause the recording, it carries you without walking</span></li>
         </ol>
         <p class="howto-sub">Left hand · waft the scent</p>
         <ol class="gestures">
-          <li><span class="g">Wave toward your face</span><span>a few strokes, like smelling in a lab, while standing on a plant's land. The ground under you lifts the way that note rises: sage fast, high and wide; almond slow, low and dense (desktop: S)</span></li>
+          <li><span class="g">Wave toward your face</span><span>a few strokes, like smelling in a lab, while standing on a plant's land. Wafting is smelling: the scent comes to you as far as its molecule allows; sage to your nose, rose to your chest, almond only to your waist (desktop: S). At each scent's sign the band says STOP AND SMELL. The number of particles follows how much scent the plant carries, its essential-oil yield from the literature on a log scale: sage 2–3.9%, thyme 1.3–3%, laurel 1.4–2.6%, red pine ~0.5%, olive leaf 0.04–0.2%, rose only 0.03–0.045%, almond a trace. Each scent's particles take an abstract form and colour of its plant (a design decision): sage silvery soft leaves, thyme lilac four-petal flowers, laurel green pointed leaves, rose pink five petals, red pine amber needle pairs, olive yellow-green narrow leaves, almond white blossoms</span></li>
         </ol>
-        <p class="howto-sub">Body</p>
+        <p class="howto-sub">Body · reading the recording</p>
         <ol class="gestures">
-          <li><span class="g">Crouch</span><span>lower your head below 75% of your standing height for 0.6 s (or hold both hands low if seated): a pit opens and the plant's heavier-than-air scent collects in it (desktop: hold C). At the start, stand straight for 2 s so your height can be measured.</span></li>
-          <li><span class="g">The space is already there</span><span>the recording, the Datça Peninsula and three Datça plants build it; your body changes it, and every change stays (X: reload and undo all changes)</span></li>
+          <li><span class="g">Walk</span><span>walking is time: the path is the recording second by second, in the order of the scents. Where attention fell by 15 points or more, a crack opens in the path at that second and you fall in (1 point = 10 cm of depth). It is momentary: after a second at the bottom you are lifted back onto the path, a little further on. It closes at the second meditation recovers.</span></li>
+          <li><span class="g">Open your arms</span><span>widens the time window: around the second you are in, the attention (gold) and meditation (blue) curves of ±10 s, up to ±60 s with arms fully open, appear above the path; cracks in that window show in red. Close your arms to return to the single second (desktop: hold O).</span></li>
+          <li><span class="g">Raise both arms</span><span>rises 45 m above the land to see the whole recording at once: 4 min 44 s, 7 scents, 17 cracks. Lower your arms to return to where you were (desktop: hold U).</span></li>
+          <li><span class="g">Note</span><span>these gestures do not represent data; they change how you read it (an interface decision). Wafting is the only gesture taken from the experiment itself.</span></li>
         </ol>
-        <p class="small">Fingertips must touch. <b>Quest 3:</b> Enter VR, put the controllers down and raise your hands. <b>Desktop:</b> Start Camera and keep your palms toward the webcam, or use W/A/D, C and S. The camera opens only when the page runs on its own address (GitHub Pages), not inside Claude.</p>
+        <p class="small">Fingertips must touch. <b>Quest 3:</b> Enter VR, put the controllers down and raise your hands. <b>Desktop:</b> Start Camera and keep your palms toward the webcam, or use W/A/D, O, U and S. The camera opens only when the page runs on its own address (GitHub Pages), not inside Claude.</p>
       </section>
       <section>
         <h3>TIME · RECORDING</h3>
@@ -137,7 +141,7 @@
         <div class="row">
           <button id="btn-waft">Waft (S)</button>
         </div>
-        <p class="small">An endless terrain drawn only by contour lines of light. Height is real altitude ÷ 200, so one line is 40 m and a bright line 200 m; flat dots are the sea. The place is the Datça Peninsula, abstracted (1 m = 1 km): a narrow land running east–west, the Gulf of Gökova to the north and the Mediterranean to the south, 15 km at its widest and under 1 km at Balıkaşıran. The west is Mesozoic limestone with Karadağ (786 m → 3.9 m); the east is volcanic with Bozdağ (1,174 m → 5.9 m), drawn in warmer lines. The coastline is approximated from these measures, not traced from a map. Three Datça plants stand on its slopes as the three notes of every scent. Top: Anatolian sage (<i>Salvia fruticosa</i>, the old name <i>S. triloba</i> means three-lobed leaf), rich in 1,8-cineole, light and quick (boils at 176 °C) → a three-lobed hill with tall, see-through walls and scent hanging high. Middle: thyme (<i>Origanum onites</i>), 71–79% carvacrol, the heaviest of the three molecules → a slope of small round mounds like its ball-shaped flower heads. Base: Datça almond (Datça Nurlu Bademi, a registered designation of origin), grown on high, airy ground → terraces with rows of trees on the highest slope. Its scent molecule, benzaldehyde, is actually light; almond is the base here because of its 40–50% non-volatile oil, the carrier oil that holds other scents. That role is conceptual, a design decision, and is stated as such. Plant positions on the peninsula are approximate. You start in the middle of the peninsula, inside the recording: rings spread out, 5 cm per 3-second window; the floor is attention, the ceiling is meditation (measurement). Where the two are equal (27 times) floor and ceiling are 1.4 m apart and you crouch to pass; where attention rises by 15 or more between two windows (14 times) the floor cracks; where it falls by 15 or more (17 times) the floor splits in two, one branch up and one down, and rejoins four rings later. Signal quality is shown too: rings from windows that were not read cleanly (6) are broken in proportion. A data wall at the edge of the rings shows all of it in one chart. From the rings, 21 flows walled with dots run along the peninsula to the three plants: each scent splits into its top, middle and base note (a model of how notes are perceived over time, not a measurement), each flow as wide as the attention measured during that note phase. Flows to the same plant merge at its foot. On a plant's land your body changes the terrain: waving toward your face lifts the ground the way that note rises (sage fast, high and wide; almond slow, low and dense), and crouching opens a pit where the heavier-than-air vapour collects (the almond carrier fills slowly and stays; sage barely holds and evaporates).</p>
+        <p class="small">Evidence status follows the brief: <b>measured</b> · <b>reported</b> · <b>documented</b> · <b>literature-derived</b> · <b>speculative</b>; every mapping is a <b>design decision</b>. <b>Measured:</b> attention and meditation (the headset's 0–100 indices, 3-second windows, Student_A, 4 min 44 s), signal quality, scent durations. <b>Documented:</b> the ground, Kargı Koyu in Datça from open elevation data (AWS Terrain Tiles) at 1:50 up and across. <b>Literature-derived:</b> essential-oil yields of the seven plants (Salvia fruticosa, Thymbra spicata, Laurus nobilis, Rosa damascena, Pinus brutia, Olea europaea; almond a trace, speculative), which set the number of wafted particles; Datça plants and their chemistry: sage (<i>Salvia fruticosa</i>, top), rose (<i>Rosa damascena</i>, middle), Datça almond (base, a conceptual role for its non-volatile carrier oil); positions approximate. <b>Speculative:</b> the seven scents were never named; each carries a Datça plant name, with a volatility value; the shapes of the mountains come from noise. <b>Reported:</b> no ratings of intensity, pleasantness or memory were collected (branch B is empty), so nothing here stands for an emotion or a memory. <b>Design decisions:</b> walking is time (3 s = 24 cm); hills = attention × 14 cm; valleys open with meditation; the path climbs where attention is above its median; where attention falls by 15 points or more between two windows (17 times) a crack opens in the middle of the path, 10 cm deep per point, and closes when meditation rises 10 points or reaches 60; the crack is momentary (0.5 m of path): you fall in and after a moment are lifted back onto the path (an interface decision); line colour shows which index is higher; swirl grows as meditation falls; in the default point-cloud look the land is a dense scan of square points, brighter on slopes facing the light, and about one point in five takes the colour of the higher index at that second (warm = attention, cool = meditation); one digital scale for sound. Wafting refers to the act of smelling; opening and raising the arms change how you read the recording, not the recording itself. No normalisation: fixed scales on the 0–100 values.</p>
       </section>
 
       <section>

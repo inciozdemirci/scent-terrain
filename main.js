@@ -14,7 +14,7 @@ import { GestureEngine, GESTURE_LABEL, Gesture } from './gestures.js';
 import { stepLocomotion, LOCOMOTION_DEFAULTS } from './locomotion.js';
 import { DesktopHands } from './desktop-hands.js';
 import { ViewMode, scaleLabel, trackingToModel, REF_EYE_HEIGHT, SCALE_DENOMINATOR } from './scale.js';
-import { sampleAt, halfWidthFor, roofGapFor, calmStrengthAt, speedFactorAt, segmentIndexAt, MAPPING } from './eeg-data.js';
+import { sampleAt, halfWidthFor, roofGapFor, calmStrengthAt, speedFactorAt, segmentIndexAt, MAPPING, SCENT_OIL, oilDensity } from './eeg-data.js';
 import { buildWorld } from './scene.js';
 import { Hud } from './hud.js';
 import { Waft, BodySense, segmentChange } from './body.js';
@@ -94,7 +94,7 @@ new ResizeObserver(onResize).observe(viewport);
 
 showMessage('Sahne yükleniyor…');
 const world = await buildWorld(scene, { csvUrl: './eeg_processed.csv' });
-document.getElementById('btn-palette')?.addEventListener('click', () => world.setPalette({ soyut: 'yesil', yesil: 'kahve', kahve: 'soyut' }[world.palette] || 'soyut'));
+document.getElementById('btn-palette')?.addEventListener('click', () => world.setPalette({ nokta: 'soyut', soyut: 'yesil', yesil: 'kahve', kahve: 'nokta' }[world.palette] || 'nokta'));
 world.setOnChasm((d) => { snd.chasm(d); showMessage(`YARIK AÇILDI · dikkat ${Math.round(d.aBefore)} → ${Math.round(d.aAt)} · derinlik ${d.depthM.toFixed(1).replace('.', ',')} m · ${d.closes ? `meditasyon ${Math.round(d.mTarget)} olunca kapanır` : 'kayıt bitene kadar açık kalır'}`); });
 world.setOnStroke((k) => snd.stroke(k));
 world.setOnSmell((k) => snd.smelled(k));
@@ -154,6 +154,7 @@ function resetPosition() {
 function jumpTo(t, { lookUp = 0 } = {}) {
   playT = Math.max(0, Math.min(DURATION, t));
   world.setTime(playT);
+  lift = null; crackStay = 0; fallV = 0;
   if (mode === ViewMode.HUMAN) {
     const p = world.worldPointAtTime(playT);
     rig.position.x = p.x;
@@ -447,6 +448,9 @@ let wallMsgAt = 0;
 let routeU = 0;          // yol üzerindeki konum (m)
 let armOpen = 0; let armUp = 0; let webcamCrouch = false; let gOpenWas = false; let gUpWas = false; let gCrWas = false;
 let fallV = 0; let groundY = null;           // düşüş hızı (yarık)
+let lift = null; let crackStay = 0; let syncT = false;   // yarıktan çıkış: dibe değince kısa bir süre sonra patikaya geri taşınırsın
+let smellPrompt = null; let lastSegSeen = -1;            // her kokunun başında: DUR VE KOKLA
+const _lp = new THREE.Vector3();
 let routeOn = true;      // rota: kayıt saniye saniye, koku sırasıyla (dikkatte tepe, meditasyonda vadi)
 let layerWas = 0;
 const _hw = new THREE.Vector3();
@@ -634,10 +638,33 @@ renderer.setAnimationLoop((time, frame) => {
     const targetY = rigBaseY() + world.floorAt(headWorld);
     const m2w = world.metersToWorld(); const g = 9.8 * m2w;
     if (groundY === null) groundY = rig.position.y;
-    if (targetY < groundY - 0.25 * m2w || fallV < 0) {   // yarığa düşüş: yerçekimiyle
-      fallV -= g * dt; groundY += fallV * dt;
-      if (groundY <= targetY) { groundY = targetY; if (fallV < -2) showMessage('Yarığın içindesin. Yürümeye devam et: meditasyon toparlanınca taban yükselir.'); fallV = 0; }
-    } else groundY += (targetY - groundY) * (1 - Math.exp(-dt * 7));
+    if (lift) {   // yarıktan çıkış: yay çizerek patikaya, yarığın ilerisine
+      lift.t += dt; const f = Math.min(1, lift.t / lift.dur); const e = f * f * (3 - 2 * f);
+      rig.position.x = lift.x0 + (lift.x1 - lift.x0) * e; rig.position.z = lift.z0 + (lift.z1 - lift.z0) * e;
+      groundY = lift.y0 + (lift.y1 - lift.y0) * e + Math.sin(Math.PI * f) * 0.9 * m2w; fallV = 0;
+      if (f >= 1) { if (lift.u1 != null) routeU = lift.u1; lift = null; crackStay = 0; syncT = true; }
+    } else {
+      if (targetY < groundY - 0.25 * m2w || fallV < 0) {   // yarığa düşüş: yerçekimiyle
+        fallV -= g * dt; groundY += fallV * dt;
+        if (groundY <= targetY) { groundY = targetY; if (fallV < -2) showMessage('Yarık: dikkat burada düştü. Birazdan patikaya çıkarsın.'); fallV = 0; }
+      } else groundY += (targetY - groundY) * (1 - Math.exp(-dt * 7));
+      // dibe değdin: ~1 sn sonra yarığın ilerisine çıkarılırsın (yön aramak, tırmanmak gerekmez)
+      const cd = world.crackDepthAt ? world.crackDepthAt(headWorld) : 0;
+      crackStay = cd > 0.35 && fallV === 0 && groundY - targetY < 0.1 * m2w ? crackStay + dt : 0;
+      if (crackStay > 0.7) {
+        const u0 = world.nearestRouteU(headWorld); let found = null; let dir = 1;
+        for (const sg of [1, -1]) {   // önce ileri (yarığın ötesi); kaydın sonundaysa geri
+          let u = u0; for (let k = 0; k < 60; k++) { u = Math.max(0, Math.min(world.routeLength, u + sg * 0.15)); const q = world.routePoint(u); _lp.set(q.x, headWorld.y, q.z); if (world.crackDepthAt(_lp) < 0.25) { found = u; dir = sg; break; } }
+          if (found != null) break;
+        }
+        if (found != null) {
+          const u1 = Math.max(0, Math.min(world.routeLength, found + dir * 0.2)); const q = world.routePoint(u1); _lp.set(q.x, headWorld.y, q.z);
+          lift = { t: 0, dur: 1.3, x0: rig.position.x, z0: rig.position.z, x1: rig.position.x + (q.x - headWorld.x), z1: rig.position.z + (q.z - headWorld.z), y0: groundY, y1: rigBaseY() + world.floorAt(_lp), u1: routeOn ? u1 : null };
+          showMessage('Yarıktan çıkıyorsun');
+        }
+        crackStay = 0;
+      }
+    }
     rig.position.y = groundY + armUp * 45 * m2w;   // kollar yukarı: 45 m yükselip kaydın tamamını görürsün
   }
   const walked = step.speed > 0;
@@ -645,9 +672,10 @@ renderer.setAnimationLoop((time, frame) => {
 
   // 4) Zaman ↔ mekân senkronu
   const mom = world.momentAt(headWorld);
-  if (walked) {
-    if (playing) setPlaying(false);
+  if (walked || syncT) {
+    if (playing && walked) setPlaying(false);
     if (mom && mode === ViewMode.HUMAN) playT = Math.min(DURATION, mom.t);
+    syncT = false;
   } else if (playing) {
     // Kayıt oynuyor: her pencere aynı hızda (eski 'rahat anda yavaşla' kuralı kaldırıldı).
     const prevT = playT;
@@ -735,6 +763,11 @@ renderer.setAnimationLoop((time, frame) => {
   else if (turning === -1) { main = 'SOLA DÖN'; kind = 'go'; }
   else if (playing) { main = 'KAYIT OYNUYOR'; kind = 'go'; }
   const wafting = wf.level > 0.12;
+  // DUR VE KOKLA: yeni bir kokunun bölümüne girince (tabelalar), yelpazeleyene ya da 15 sn geçene kadar
+  if (segI >= 0 && segI !== lastSegSeen) { if (segI > lastSegSeen && mode === ViewMode.HUMAN) smellPrompt = { s: segI, at: now, waft: 0 }; lastSegSeen = segI; }
+  if (smellPrompt) { if (wafting) smellPrompt.waft += dt; if (smellPrompt.waft > 2.5 || now - smellPrompt.at > 15000 || smellPrompt.s !== segI) smellPrompt = null; }
+  const askSmell = smellPrompt && !wafting && !rc;
+  if (askSmell && !moving && !turning) { main = `DUR VE KOKLA · ${world.segs[smellPrompt.s].name.toLocaleUpperCase('tr')}`; kind = 'calm'; }
   if (!moving && !turning) {
     if (rc) { main = `RECALLING ${world.segs[rc.seg].name.toUpperCase()} · ${Math.floor(rc.t)} S`; kind = 'calm'; }
     else if (wafting) { main = 'YELPAZELİYORSUN · DEVAM ET'; kind = 'calm'; }
@@ -770,13 +803,21 @@ renderer.setAnimationLoop((time, frame) => {
         `Meditasyon ${fmt(rc.meditation, 0)} · Dikkat ${fmt(rc.attention, 0)}`,
         `Bu kokuda: meditasyon ${arrow(recorded[rc.seg].med)} · dikkat ${arrow(recorded[rc.seg].att)}`,
         'VR kokuyu taşıyamaz. Bu, kokunun bende yaptığıdır.',
+        `Partiküller: uçucu yağ ${SCENT_OIL[rc.seg].txt} · ${SCENT_OIL[rc.seg].latin} (literatür)`,
+      ],
+    } : askSmell && armUp <= 0.5 && armOpen <= 0.3 ? {
+      title: `Koku ${smellPrompt.s + 1} · ${world.segs[smellPrompt.s].name} · DUR VE KOKLA`,
+      lines: [
+        'Dur ve sol elini yüzüne doğru salla (yelpazele)',
+        `Partiküller = bu bitkinin taşıdığı koku: uçucu yağ ${SCENT_OIL[smellPrompt.s].txt} (${SCENT_OIL[smellPrompt.s].latin})`,
+        'Yelpazelediğinde ne kadar yoğun geldiğini gör',
       ],
     } : crackHere && armUp <= 0.5 && armOpen <= 0.3 ? {
-      title: `YARIK ${crackHere.k + 1}/${crackHere.n} · ${world.mmss(crackHere.t)} → ${world.mmss(crackHere.tClose)}`,
+      title: `YARIK ${crackHere.k + 1}/${crackHere.n} · ${world.mmss(crackHere.t)}`,
       lines: [
         `Dikkat ${Math.round(crackHere.aBefore)} → ${Math.round(crackHere.aAt)} · derinlik ${fmtTR(crackHere.depth, 1).replace('.', ',')} m`,
         `Şu an ${world.mmss(crackHere.now)} · dikkat ${Math.round(crackHere.A)} · meditasyon ${Math.round(crackHere.M)}`,
-        crackHere.closes ? `Kapanır: meditasyon ${Math.round(crackHere.mAt)} → ${Math.round(crackHere.mTarget)} olunca` : 'Meditasyon kayıt bitene kadar toparlanmıyor: yarık açık kalır',
+        crackHere.closes ? `Meditasyon ${Math.round(crackHere.mAt)} → ${Math.round(crackHere.mTarget)} olunca kapanır (${world.mmss(crackHere.tClose)})` : 'Meditasyon kayıt bitene kadar toparlanmıyor: yarık açık kalır',
       ],
     } : armUp > 0.5 ? {
       title: `Kaydın tamamı · 4:44 · 7 koku · ${world.terrain.drops.length} yarık`,
@@ -805,6 +846,7 @@ renderer.setAnimationLoop((time, frame) => {
         title: `Yelpazeliyorsun · ${world.segs[st.seg].name}`,
         lines: [
           `Burada kaydedilen: meditasyon ${arrow(rec.med)} · dikkat ${arrow(rec.att)}`,
+          `Partiküller: uçucu yağ ${SCENT_OIL[st.seg].txt} · ${SCENT_OIL[st.seg].latin} · yoğunluk %${Math.round(oilDensity(st.seg) * 100)}`,
           `Şu an sana ulaşan: ${notes}`,
           `Burnun %${Math.round(st.adapt * 100)} alıştı · kaydedilmiş tepki, canlı değil`,
         ],

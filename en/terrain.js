@@ -39,7 +39,7 @@ export const TERRAIN_RULES = Object.freeze({
   ringStart: 2.0, ringStep: 0.24, smooth: 3,   // her 3 sn = 24 cm: kayıt 25 m yarıçaplı, içinde yürünen bir arazi
   floorPer: 0.14,        // dikkat: kaya / dağ yüksekliği = 0,14 m × puan (100 → 14 m)
   openBase: 0.18, openPer: 0.7, // meditasyon: vadi açıklığı; eşik = 0,18 + 0,7 × puan/100 (yüksek meditasyon → geniş geçitler)
-  fissW: 1.1, fissDepth: 3.2, fissPerPoint: 0.1, fissClose: 10, fissCloseAbs: 60, // yarık: genişlik, derinlik; kapanma: meditasyon +10 ya da ≥ 60
+  fissW: 1.1, pitLen: 0.5, fissDepth: 3.2, fissPerPoint: 0.1, fissClose: 10, fissCloseAbs: 60, // yarık: genişlik, derinlik; kapanma: meditasyon +10 ya da ≥ 60
   ceilBase: 1.7, ceilPer: 0.02, // meditasyon: tavan = 1,7 m + 0,02 m × puan (katı tavan: baş hizasının üstünde başlar)
   jump: 15, crackDepth: 0.35, crackWidth: 0.3,
   splitSpan: 4,                 // (eski) panel için: düşüşün etkisi 4 pencere sürer
@@ -247,13 +247,15 @@ export function createTerrain(map, laps, win, R = TERRAIN_RULES) {
     let cut = 0; fissK = -1;
     for (const dp of drops) {
       if (r < dp.r0 - 0.3) continue;
-      const a = routeAngleAt(r) + (0.3 * Math.sin(r * 1.3 + dp.i)) / Math.max(1, r);   // patikanın ortası, hafif kıvrılarak
+      const a = routeAngleAt(r);   // tam patikanın ortasında: üstünden geçen düşer
       let da = Math.atan2(z, x) - a; da = Math.atan2(Math.sin(da), Math.cos(da));
       const lat = Math.abs(da * r);
-      const u = (r - dp.r0) / Math.max(0.3, dp.r1 - dp.r0);           // 0 açılış (dağınıklık) → 1 kapanış (meditasyon)
-      // kapanış: taban meditasyon toparlandığı yerden başlayıp en az 1,4 m boyunca yumuşakça yükselir (dışarı yürünür)
-      const ramp = Math.max(1.4, dp.depthM * 0.6); const endF = 1 - ss(dp.r1 - 0.1, dp.r1 - 0.1 + ramp, r);
-      if (r > dp.r1 - 0.1 + ramp + 0.3) continue;
+      // yarık ANLIKTIR: dikkatin düştüğü saniyede, patikada 1 m boyunca açılır; içine düşülür, ardından dışarı çıkılır.
+      // (Ne zaman kapandığı hâlâ meditasyona bağlı: geri dönersen, meditasyon toparlanana kadar açık bulursun.)
+      const rE = Math.min(Math.max(dp.r1, dp.r0 + 0.4), dp.r0 + R.pitLen);
+      const u = (r - dp.r0) / Math.max(0.3, rE - dp.r0);
+      const ramp = 0.6; const endF = 1 - ss(rE - 0.1, rE - 0.1 + ramp, r);
+      if (r > rE - 0.1 + ramp + 0.3) continue;
       const w = R.fissW * (0.35 + 0.65 * Math.min(1, -dp.d / 30)) * ss(-0.05, 0.08, u) * (0.45 + 0.55 * endF) * (0.75 + 0.25 * vnoise(r * 2.3, dp.i));
       if (w <= 0.01 || lat > w) continue;
       const prof = ss(w, w * 0.55, lat);

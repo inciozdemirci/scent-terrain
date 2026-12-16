@@ -20,7 +20,7 @@ import { volatilityAt } from './body.js';
 import { createTerrain, SITES, PLACES, toXZ, groundM } from './terrain.js';
 import {
   parseProcessedCsv, buildMapping, sampleAt, segmentize, segmentIndexAt, lapBounds,
-  calmStrengthAt, speedFactorAt, MAPPING, LAPS, SCENT_NAMES, SCENT_VOLATILITY,
+  calmStrengthAt, speedFactorAt, MAPPING, LAPS, SCENT_NAMES, SCENT_VOLATILITY, SCENT_OIL, oilDensity,
 } from './eeg-data.js';
 
 const R = (m) => m / SCALE_DENOMINATOR; // gerçek metre → maket birimi
@@ -29,8 +29,8 @@ const WIN = MAPPING.windowSeconds;
 const Z_ENTRY = 1;           // başlangıç noktası (0, 0)
 const X_FIELD = 24;          // tünel dışındaki zeminin yarı genişliği
 const BG = 0x0b1711;   // koyu yeşil sis
-const PALETTES = { soyut: { bg: 0x020405, id: 2 }, yesil: { bg: 0x0b1711, id: 0 }, kahve: { bg: 0x1b2026, id: 1 } };
-let PAL = (() => { try { const q = new URLSearchParams(location.search).get('palet') || globalThis.KOKU_PALET; return PALETTES[q] ? q : 'soyut'; } catch { return 'soyut'; } })();
+const PALETTES = { nokta: { bg: 0x000000, id: 3 }, soyut: { bg: 0x020405, id: 2 }, yesil: { bg: 0x0b1711, id: 0 }, kahve: { bg: 0x1b2026, id: 1 } };
+let PAL = (() => { try { const q = new URLSearchParams(location.search).get('palet') || globalThis.KOKU_PALET; return PALETTES[q] ? q : 'nokta'; } catch { return 'nokta'; } })();
 
 // Nokta boyutları (sizeAttenuation açık; nesne ölçeği etkilemez, bu yüzden görünüme göre ayarlanır)
 const SIZE = {
@@ -117,7 +117,7 @@ export async function buildWorld(scene, { csvUrl = './eeg_processed.csv' } = {})
   const segRange = segs.map((sg, si) => [segBounds[si], segBounds[si + 1] ?? duration]);
   // KOKU ARAZİSİ (kurallar: terrain.js): sonsuz topografya; üç bitkinin coğrafyası + EEG halkaları + bedenin izleri.
   const TR = createTerrain(map, LAPS, WIN);
-  if (PAL === 'soyut') TR.setRough(0.3);   // soyut: Blortasia gibi yumuşak, pürüzsüz biçimler (yükseklik kuralları aynı)
+  if (PAL === 'soyut' || PAL === 'nokta') TR.setRough(0.3);   // soyut: Blortasia gibi yumuşak, pürüzsüz biçimler (yükseklik kuralları aynı)
   const SPAWN_Z = 0.4;
   const tr = { D: TR.D, jumps: TR.jumps };
   let clock = 0;
@@ -180,7 +180,7 @@ export async function buildWorld(scene, { csvUrl = './eeg_processed.csv' } = {})
   const mossUniforms = { uScale: { value: R(1) }, uTime: { value: 0 }, uMap: { value: 0 }, uPal: { value: PALETTES[PAL].id }, uRing: { value: new THREE.Vector2(0, 1) }, uA: { value: new Array(96).fill(0) }, uM: { value: new Array(96).fill(0) }, uNW: { value: 0 }, uFog: { value: new THREE.Color(PALETTES[PAL].bg) }, uPart: { value: 0 }, uLift: { value: 0 }, uViewer: { value: new THREE.Vector2() }, uOpen: { value: new Array(32).fill(0) } };
   let gestureState = { open: 0, up: 0 };
   function scanMaterial({ side = THREE.FrontSide } = {}) {
-    const m = new THREE.MeshLambertMaterial({ vertexColors: true, side });
+    const m = new THREE.MeshLambertMaterial({ vertexColors: true, side, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 });
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, mossUniforms);
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vH;\nvarying vec2 vXZ;\nattribute float rel;\nattribute float cutA; attribute float cidA; attribute float pthA;\nvarying float vPth;\nuniform float uScale; uniform float uPart; uniform vec2 uViewer; uniform float uOpen[32];')
@@ -213,7 +213,7 @@ export async function buildWorld(scene, { csvUrl = './eeg_processed.csv' } = {})
           float water = 1.0 - smoothstep(0.004, 0.03, hh);                  // deniz ve kıyı suyu: parlak, kıpırdayan
           float shimmer = 0.55 + 0.45 * vn(xz * 3.0 + vec2(uTime * 0.25, uTime * 0.17)) + 0.5 * pow(vn(xz * 14.0 + uTime * 0.6), 6.0);
           gl_FragColor.rgb = mix(gl_FragColor.rgb, (uPal > 0.5 && uPal < 1.5 ? vec3(0.5, 0.56, 0.6) : vec3(0.62, 0.74, 0.58)) * shimmer, water * 0.85);
-          if (uPal > 1.5) {
+          if (uPal > 1.5 && uPal < 2.5) {
             // SOYUT: akış çizgileri (akış fonksiyonu psi'nin eş değer çizgileri = bir akışın akım çizgileri).
             // Çizgiler arazinin yükseltisini sarar; girdap = meditasyonun düşüklüğü; renk = o saniyede hangisi yüksek:
             // dikkat (limon yeşili) ya da meditasyon (camgöbeği). Yüzeyin kendisi karanlık (Gloam).
@@ -243,6 +243,7 @@ export async function buildWorld(scene, { csvUrl = './eeg_processed.csv' } = {})
             col = mix(col, vec3(0.008, 0.012, 0.016) + vec3(0.15, 0.6, 0.75) * rip * 0.25, water);
             gl_FragColor.rgb = col;
           }
+          if (uPal > 2.5) gl_FragColor.rgb = vec3(0.0);   // NOKTA BULUTU: yüzey görünmez (yalnız arkadaki noktaları örter); arazi noktalardan okunur
           if (uMap > 0.5) {   // perspektif / plan: haritadaki gibi eş yükselti çizgileri (her 10 m ince, her 50 m altın)
             float c1 = thinL(hh / 0.2) * (1.0 - water); float c2 = thinL(hh) * (1.0 - water);
             gl_FragColor.rgb = gl_FragColor.rgb * 1.6 + vec3(0.75, 0.85, 0.7) * c1 * 0.35 + vec3(1.0, 0.78, 0.42) * c2 * 0.9;
@@ -253,20 +254,58 @@ export async function buildWorld(scene, { csvUrl = './eeg_processed.csv' } = {})
   }
   // nokta malzemesi: altın veri ağı ve ışık nehri (kıpırdayan, toplamalı)
   const sparkFog = { value: 0.045 };
+  // BİTKİ SOYUTLAMASI (tasarım kararı): her koku alanının partikülleri o bitkinin rengini ve biçimini taşır.
+  //   0 adaçayı gümüşi yeşil, tüylü yuvarlak yaprak · 1 kekik lila, dört taçlı küçük çiçek · 2 defne yeşil, sivri yaprak
+  //   3 gül pembe, beş yaprak · 4 kızılçam reçine amberi, iğne çifti · 5 zeytin sarı-yeşil, ince yaprak · 6 badem beyaz-pembe çiçek
+  const PLANT_RGB = [[0.72, 0.88, 0.78], [0.76, 0.56, 1.0], [0.36, 0.88, 0.46], [1.0, 0.42, 0.64], [1.0, 0.6, 0.22], [0.82, 0.86, 0.4], [1.0, 0.9, 0.95]];
+  const GLYPH = `float glyph(vec2 pc, float pl, float ph){
+      vec2 c = pc * 2.0 - 1.0; float an = ph * 6.2832; c = mat2(cos(an), -sin(an), sin(an), cos(an)) * c;
+      float r = length(c); float a = atan(c.y, c.x); int p = int(pl + 0.5);
+      if (p == 0) return smoothstep(1.0, 0.55, length(vec2(c.x * 1.5, c.y)));
+      if (p == 1) return step(r, 0.45 + 0.45 * abs(cos(2.0 * a))) * step(0.12, r) + step(r, 0.12) * 0.6;
+      if (p == 2) return step(abs(c.x), 0.42 * (1.0 - c.y * c.y));
+      if (p == 3) return step(r, 0.5 + 0.48 * abs(cos(2.5 * a))) * (0.55 + 0.45 * smoothstep(0.1, 0.6, r));
+      if (p == 4) { vec2 n1 = vec2(cos(1.45), sin(1.45)); vec2 n2 = vec2(cos(1.69), sin(1.69)); return step(min(abs(dot(c, n1)), abs(dot(c, n2))), 0.07) * step(r, 1.0) * step(-0.9, c.y); }
+      if (p == 5) return step(abs(c.x), 0.2 * (1.0 - c.y * c.y));
+      return step(r, 0.62 + 0.3 * cos(5.0 * a)) * (0.7 + 0.3 * step(0.18, r));
+    }`;
+  const plantOf = (sg, siteK = -1) => (siteK >= 0 ? [6, 3, 0][siteK] : Math.max(0, sg));   // SITES: 0 badem, 1 gül, 2 adaçayı
   function sparkMaterial(sizePx, { lift = 0, drift = 0 } = {}) {
     return new THREE.ShaderMaterial({
-      uniforms: { uTime: mossUniforms.uTime, uSize: { value: sizePx }, uLiftOn: { value: lift }, uLift: mossUniforms.uLift, uViewer: mossUniforms.uViewer, uScale: mossUniforms.uScale, uDrift: { value: drift }, fogColor: mossUniforms.uFog, fogDensity: sparkFog },
-      vertexShader: `attribute vec3 color; attribute float phase; varying vec3 vC; varying float vF; uniform float uTime; uniform float uSize; uniform float fogDensity;
+      uniforms: { uPlant: { value: PLANT_RGB.map((c) => new THREE.Vector3(...c)) }, uTime: mossUniforms.uTime, uSize: { value: sizePx }, uLiftOn: { value: lift }, uLift: mossUniforms.uLift, uViewer: mossUniforms.uViewer, uScale: mossUniforms.uScale, uDrift: { value: drift }, fogColor: mossUniforms.uFog, fogDensity: sparkFog },
+      vertexShader: `attribute vec3 color; attribute float phase; varying vec3 vC; varying float vF; varying float vPl; varying float vPh; uniform vec3 uPlant[7]; uniform float uTime; uniform float uSize; uniform float fogDensity;
         uniform float uLiftOn; uniform float uLift; uniform vec2 uViewer; uniform float uScale; uniform float uDrift;
         void main(){ vec3 p = position;
           if (uLiftOn > 0.5) { float d = distance(p.xz / uScale, uViewer); p.y += uLift * uScale * (2.6 + 0.4 * sin(p.x / uScale * 0.8 + uTime * 0.6)) * (1.0 - smoothstep(4.0, 13.0, d)); }   // kollar yukarı: ağ başının üstüne kalkar
           if (uDrift > 0.5) { float vol = color.r; float hgt = 0.4 + 2.6 * vol; p.y += mod(uTime * (0.06 + 0.5 * vol) + phase * hgt, hgt) * uScale; }   // koku molekülleri uçuculuklarıyla yükselir
           vec4 mv = modelViewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mv;
           float tw = 0.55 + 0.45 * sin(uTime * (1.3 + phase) + phase * 40.0);
-          vC = uDrift > 0.5 ? mix(vec3(0.95, 0.75, 0.45), vec3(0.85, 1.0, 0.8), color.r) * color.g * tw : color * tw; float d = -mv.z; vF = exp(-fogDensity * fogDensity * d * d);
-          gl_PointSize = uSize * (0.6 + 0.6 * phase) * (1.0 / max(0.4, d)) * 3.0; }`,
-      fragmentShader: `varying vec3 vC; varying float vF; void main(){ vec2 c = gl_PointCoord - 0.5; float a = smoothstep(0.5, 0.0, length(c)); gl_FragColor = vec4(vC * a * vF, 1.0); }`,
+          vPl = uDrift > 0.5 ? color.b * 10.0 - 1.0 : -1.0; vPh = phase;
+          vC = uDrift > 0.5 ? (vPl >= 0.0 ? uPlant[int(vPl + 0.5)] * (0.6 + 0.6 * color.g) : mix(vec3(0.95, 0.75, 0.45), vec3(0.85, 1.0, 0.8), color.r) * color.g) * tw : color * tw; float d = -mv.z; vF = exp(-fogDensity * fogDensity * d * d);
+          gl_PointSize = uSize * (0.6 + 0.6 * phase) * (1.0 / max(0.4, d)) * 3.0 * (vPl >= 0.0 ? 2.2 : 1.0); }`,
+      fragmentShader: `varying vec3 vC; varying float vF; varying float vPl; varying float vPh; ${GLYPH}
+        void main(){ vec2 c = gl_PointCoord - 0.5; float a = vPl >= 0.0 ? glyph(gl_PointCoord, vPl, vPh) : smoothstep(0.5, 0.0, length(c)); if (a < 0.01) discard; gl_FragColor = vec4(vC * a * vF, 1.0); }`,
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    });
+  }
+  // NOKTA BULUTU: arazi, bir tarama (point cloud) gibi çok sık, küçük kare noktalardan oluşur. Yakından tek tek noktalar,
+  // uzaktan yamaçlar ve patika okunur. Noktalar yüzeyle birlikte hareket eder: yarık açılınca içine düşer, kollar açılınca alçalır.
+  // Parlaklık = yamacın ışığa dönüklüğü (biçim); renk = o saniyede hangisi yüksek: dikkat (sıcak) ya da meditasyon (soğuk). Tasarım kararı.
+  function cloudMaterial(thin = 0) {
+    return new THREE.ShaderMaterial({
+      uniforms: { uTime: mossUniforms.uTime, uScale: mossUniforms.uScale, uPart: mossUniforms.uPart, uViewer: mossUniforms.uViewer, uOpen: mossUniforms.uOpen, fogColor: mossUniforms.uFog, fogDensity: sparkFog, uSize: { value: 0.028 }, uThin: { value: thin }, uMap: mossUniforms.uMap },
+      vertexShader: `attribute vec3 color; attribute float cutA; attribute float cidA; attribute float rel; attribute float phase;
+        varying vec3 vC; varying float vF; uniform float uTime; uniform float uScale; uniform float uPart; uniform vec2 uViewer; uniform float uOpen[32]; uniform float fogDensity; uniform float uSize; uniform float uThin; uniform float uMap;
+        void main(){ vec3 p = position;
+          { float d0 = distance(p.xz / uScale, uViewer); float f = smoothstep(1.8, 4.0, d0) * (1.0 - smoothstep(14.0, 22.0, d0)); p.y -= rel * uScale * uPart * 0.85 * f; }
+          if (cidA >= 0.0) p.y += cutA * uScale * (1.0 - uOpen[int(cidA + 0.5)]);
+          vec4 mv = modelViewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mv; float d = max(-mv.z, 0.001);
+          float dm = d / max(1e-6, length(modelViewMatrix[0].xyz) * uScale);   // metre cinsinden uzaklık
+          if (uThin > 0.5 && phase > (uMap > 0.5 ? 0.2 : 1.0) * max(0.22, (7.0 / max(dm, 7.0)) * (7.0 / max(dm, 7.0)))) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }   // uzakta seyrelir: yakın ve uzak alan aynı sıklıkta görünür
+          float tw = 0.82 + 0.18 * sin(uTime * (0.6 + phase * 2.0) + phase * 60.0);
+          vC = color * tw * (1.0 + min(dm, 20.0) * 0.03); vF = exp(-fogDensity * fogDensity * d * d);
+          gl_PointSize = clamp(uSize * uScale * length(modelViewMatrix[0].xyz) * projectionMatrix[1][1] * 450.0 / d, 1.0, 4.0); }`,
+      fragmentShader: `varying vec3 vC; varying float vF; uniform vec3 fogColor; void main(){ gl_FragColor = vec4(mix(fogColor, vC, vF), 1.0); }`,
     });
   }
   function sparkCloud(max, sizePx, opts = {}) {
@@ -282,8 +321,12 @@ export async function buildWorld(scene, { csvUrl = './eeg_processed.csv' } = {})
       flush() { geo.setDrawRange(0, n); geo.attributes.position.needsUpdate = true; geo.attributes.color.needsUpdate = true; geo.attributes.phase.needsUpdate = true; },
     };
   }
-  function makeSurface(size, step, yOff) {
+  function makeSurface(size, step, yOff, K = 1) {
     const n = Math.round(size / step) + 1;
+    const PK = (n - 1) * (n - 1) * K + 120000; const pg = new THREE.BufferGeometry();
+    const pP = new Float32Array(PK * 3); const pC = new Float32Array(PK * 3); const pCut = new Float32Array(PK); const pCid = new Float32Array(PK); const pRel = new Float32Array(PK); const pPh = new Float32Array(PK);
+    pg.setAttribute('position', new THREE.BufferAttribute(pP, 3)); pg.setAttribute('color', new THREE.BufferAttribute(pC, 3)); pg.setAttribute('cutA', new THREE.BufferAttribute(pCut, 1)); pg.setAttribute('cidA', new THREE.BufferAttribute(pCid, 1)); pg.setAttribute('rel', new THREE.BufferAttribute(pRel, 1)); pg.setAttribute('phase', new THREE.BufferAttribute(pPh, 1));
+    const cloud = new THREE.Points(pg, cloudMaterial(K > 6 ? 1 : 0)); cloud.frustumCulled = false; cloud.visible = false; demoRoot.add(cloud);
     const geo = new THREE.BufferGeometry();
     const pos = new Float32Array(n * n * 3); const col = new Float32Array(n * n * 3); const H = new Float32Array(n * n); const tmp = new Float32Array(n * n); const rel = new Float32Array(n * n); const cutA = new Float32Array(n * n); const cidA = new Float32Array(n * n).fill(-1); const pthA = new Float32Array(n * n);
     const idx = new Uint32Array((n - 1) * (n - 1) * 6); let k = 0;
@@ -292,6 +335,7 @@ export async function buildWorld(scene, { csvUrl = './eeg_processed.csv' } = {})
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); geo.setAttribute('rel', new THREE.BufferAttribute(rel, 1)); geo.setAttribute('cutA', new THREE.BufferAttribute(cutA, 1)); geo.setAttribute('cidA', new THREE.BufferAttribute(cidA, 1)); geo.setAttribute('pthA', new THREE.BufferAttribute(pthA, 1));
     const mesh = new THREE.Mesh(geo, scanMaterial()); mesh.frustumCulled = false; demoRoot.add(mesh);
     function rebuild(cx, cz, hole = null) {
+      cx = Math.round(cx / step) * step; cz = Math.round(cz / step) * step;   // ızgara dünyaya sabit: noktalar yeniden kurulunca kaymaz
       const x0 = cx - size / 2; const z0 = cz - size / 2; const o = step * 0.3;
       for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const x = x0 + i * step; const z = z0 + j * step; tmp[j * n + i] = (TR.H(x, z) + TR.H(x + o, z + o) + TR.H(x - o, z + o) + TR.H(x + o, z - o) + TR.H(x - o, z - o)) / 5; }
       for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { H[j * n + i] = tmp[j * n + i]; }
@@ -319,11 +363,54 @@ export async function buildWorld(scene, { csvUrl = './eeg_processed.csv' } = {})
         col[kk * 3] = cr + (pc[0] - cr) * pth * 0.85; col[kk * 3 + 1] = cg + (pc[1] - cg) * pth * 0.85; col[kk * 3 + 2] = cb + (pc[2] - cb) * pth * 0.85;
       }
       geo.attributes.position.needsUpdate = true; geo.attributes.color.needsUpdate = true; geo.attributes.rel.needsUpdate = true; geo.attributes.cutA.needsUpdate = true; geo.attributes.cidA.needsUpdate = true; geo.attributes.pthA.needsUpdate = true; geo.computeVertexNormals();
+      cloud.visible = PAL === 'nokta'; if (cloud.visible) fillCloud(x0, z0, hole);
     }
-    return { rebuild, mesh };
+    const hsh = (a, b, c) => { let h = (a * 374761393 + b * 668265263 + c * 2147483647) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16; return (h >>> 0) / 4294967296; };
+    function fillCloud(x0, z0, hole) {
+      const nor = geo.attributes.normal.array; const gx0 = Math.round(x0 / step); const gz0 = Math.round(z0 / step);
+      const Lx = -0.45; const Ly = 0.72; const Lz = -0.53; let m = 0;
+      const rs = TR.R.ringStart; const rst = TR.R.ringStep; const NW = Math.min(N, map.A.length);
+      for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) {
+        const a = j * n + i; const b = a + 1; const c = a + n; const d = c + 1;
+        const cmax = Math.max(cutA[a], cutA[b], cutA[c], cutA[d]); const wall = cmax - Math.min(cutA[a], cutA[b], cutA[c], cutA[d]) > 0.15;   // yarık duvarı: daha çok nokta
+        const SK = wall ? K * 4 : K;
+        for (let s = 0; s < SK && m < PK; s++) {
+          const u = hsh(gx0 + i, gz0 + j, s * 3 + 1); const v = hsh(gx0 + i, gz0 + j, s * 3 + 2); const r3 = hsh(gx0 + i, gz0 + j, s * 3 + 3);
+          const xr = x0 + (i + u) * step; const zr = z0 + (j + v) * step;
+          if (hole && Math.abs(xr - hole.x) < hole.r - step && Math.abs(zr - hole.z) < hole.r - step) continue;
+          let wa; let wb; let wc; let wd; if (u + v < 1) { wa = 1 - u - v; wb = u; wc = v; wd = 0; } else { wa = 0; wb = 1 - v; wc = 1 - u; wd = u + v - 1; }   // ağın kendi üçgenleri üzerinde: noktalar yüzeyin tam üstünde
+          const L = (arr, k, st = 1, o = 0) => wa * arr[a * st + o] + wb * arr[b * st + o] + wc * arr[c * st + o] + wd * arr[d * st + o];
+          const y = L(pos, 0, 3, 1) + R(0.03);
+          const nx = L(nor, 0, 3, 0); const ny = L(nor, 0, 3, 1); const nz = L(nor, 0, 3, 2); const nl = Math.hypot(nx, ny, nz) || 1;
+          const lit = Math.max(0, (nx * Lx + ny * Ly + nz * Lz) / nl);
+          const pth = L(pthA, 0); const hh = L(H, 0); const sea = hh < 0.004;
+          // yoğunluk = biçim: ışığa dönük yamaçlar ve patika sık ve parlak, gölgedekiler seyrek
+          const area = nl / Math.max(0.12, Math.abs(ny));   // dik yamaçta yüzey alanı büyük: nokta yüzeyde eşit sıklıkta kalsın
+          const keep = sea ? 0.12 : Math.min(1, 0.22 * area + 0.1 * lit + 0.35 * pth); if (r3 > keep && !wall) continue;
+          let br = (0.58 + 0.55 * lit) * (0.5 + 0.5 * hsh(gx0 + i, gz0 + j, s + 91)) + 0.45 * pth;
+          let cr = 0.88; let cg = 0.9; let cb = 0.95;
+          const rr = Math.hypot(xr, zr); const fi = Math.floor((rr - rs) / rst);
+          const tint = hsh(gx0 + i, gz0 + j, s + 57);
+          if (sea) { cr = 0.25; cg = 0.45; cb = 0.85; br = 0.25 + 0.3 * r3; }
+          else if (fi >= 0 && fi < NW && tint < 0.22) {   // kaydın içinde: bazı noktalar o saniyenin baskın değerinin rengini alır
+            const dm = map.M[fi] - map.A[fi]; const alt = hsh(gx0 + i, gz0 + j, s + 77) < 0.5;
+            if (dm >= 0) { if (alt) { cr = 0.2; cg = 0.75; cb = 0.85; } else { cr = 0.3; cg = 0.42; cb = 1.0; } }
+            else { if (alt) { cr = 1.0; cg = 0.62; cb = 0.35; } else { cr = 0.95; cg = 0.6; cb = 0.82; } }
+            br = Math.max(br, 0.55);
+          } else if (tint < 0.03) { cr = 0.45; cg = 0.55; cb = 1.0; }
+          br = Math.min(1.25, br);
+          pP[m * 3] = L(pos, 0, 3, 0); pP[m * 3 + 1] = y; pP[m * 3 + 2] = L(pos, 0, 3, 2);
+          pC[m * 3] = cr * br; pC[m * 3 + 1] = cg * br; pC[m * 3 + 2] = cb * br;
+          pCut[m] = L(cutA, 0); const ci = Math.max(cidA[a], cidA[b], cidA[c], cidA[d]); pCid[m] = pCut[m] > 0 ? ci : -1; pRel[m] = L(rel, 0); pPh[m] = hsh(gx0 + i, gz0 + j, s + 123);
+          m++;
+        }
+      }
+      pg.setDrawRange(0, m); for (const k of ['position', 'color', 'cutA', 'cidA', 'rel', 'phase']) pg.attributes[k].needsUpdate = true;
+    }
+    return { rebuild, mesh, cloud };
   }
   // yakın yüzey ince (yarıklar, halkalar, taç yapraklar görünür), uzak yüzey geniş (tepeler ufukta)
-  const NEAR = makeSurface(30, 0.12, 0); const FAR = makeSurface(220, 0.6, -0.02);
+  const NEAR = makeSurface(30, 0.12, 0, 10); const FAR = makeSurface(220, 0.6, -0.02, 4);
   let farC = { x: 1e9, z: 1e9 };
   // ALTIN VERİ AĞI: kaydın üstüne serilmiş düzenli nokta ağı (yükseklikleri = dikkatin dağları). Yarıkta ağ yırtılır.
   const VEIL = sparkCloud(90000, 2.6, { lift: 1 });
@@ -350,7 +437,7 @@ export async function buildWorld(scene, { csvUrl = './eeg_processed.csv' } = {})
       const t = rnd() * (duration - 0.1); const sg = segmentIndexAt(t); const vol = SCENT_VOLATILITY[Math.max(0, sg)] ?? 0.5;
       const q = pathXZ(t); const a = rnd() * Math.PI * 2; const rr = 0.3 + rnd() * 1.8;
       const x = q.x + Math.cos(a) * rr; const z = q.z + Math.sin(a) * rr;
-      SCENTP.add(x, TR.H(x, z) + 0.1, z, vol, 0.25 + 0.3 * rnd(), 0, rnd());
+      SCENTP.add(x, TR.H(x, z) + 0.1, z, vol, 0.25 + 0.3 * rnd(), 0, rnd());   // b = 0: havadaki sade noktalar; bitkinin rengi ve biçimi yalnız durup yelpazeleyince gelir
     }
     SCENTP.flush();
   }
@@ -399,7 +486,19 @@ export async function buildWorld(scene, { csvUrl = './eeg_processed.csv' } = {})
   rebuildTerrain(0, 0);
   // BEDENİN EKLEDİKLERİ: yelpazeyle havaya kalkan katman ve yürüyüş izi (ikisi de kalıcı).
   const LAYER = makeBuf(120000, 'points'); LAYER.ni = 1; LAYER.y0 = new Float32Array(120000); LAYER.y1 = new Float32Array(120000); LAYER.t0 = new Float32Array(120000);
-  finishFull(LAYER, ptMat(SIZE.human.layer * 1.1)); LAYER.geo.setDrawRange(0, 0);
+  const layerMat = new THREE.ShaderMaterial({   // yelpazelenen koku: bitkinin soyut biçimi ve rengi
+    uniforms: { uScale: mossUniforms.uScale, fogColor: mossUniforms.uFog, fogDensity: sparkFog },
+    vertexShader: `attribute vec3 color; attribute float plant; attribute float phase; varying vec3 vC; varying float vPl; varying float vPh; varying float vF; uniform float uScale; uniform float fogDensity;
+      void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv; float d = max(-mv.z, 0.001);
+        vC = color; vPl = plant; vPh = phase; vF = exp(-fogDensity * fogDensity * d * d);
+        gl_PointSize = clamp(0.045 * uScale * length(modelViewMatrix[0].xyz) * projectionMatrix[1][1] * 450.0 / d, 2.0, 34.0); }`,
+    fragmentShader: `varying vec3 vC; varying float vPl; varying float vPh; varying float vF; ${GLYPH}
+      void main(){ float a = glyph(gl_PointCoord, vPl, vPh); if (a < 0.01) discard; gl_FragColor = vec4(vC * a * vF, 1.0); }`,
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+  });
+  finishFull(LAYER, layerMat);
+  LAYER.plant = new Float32Array(120000); LAYER.phs = new Float32Array(120000);
+  LAYER.geo.setAttribute('plant', new THREE.BufferAttribute(LAYER.plant, 1)); LAYER.geo.setAttribute('phase', new THREE.BufferAttribute(LAYER.phs, 1)); LAYER.geo.setDrawRange(0, 0);
   // ÇUKURDA BİRİKEN KOKU: havadan ağır buhar çukura akar (kalıcı değil: uçucu olan buharlaşıp çıkar)
   const POOL = makeBuf(60000, 'points'); POOL.ni = 2; POOL.t0 = new Float32Array(60000); POOL.life = new Float32Array(60000); POOL.home = new Float32Array(60000 * 3);
   finishFull(POOL, ptMat(SIZE.human.layer * 1.1)); POOL.geo.setDrawRange(0, 0);
@@ -491,7 +590,7 @@ export async function buildWorld(scene, { csvUrl = './eeg_processed.csv' } = {})
     const x = q0.x - ((q1.z - q0.z) / dl) * 1.5; const z = q0.z + ((q1.x - q0.x) / dl) * 1.5;   // rotanın kenarında, koku başlarken
     const i0 = Math.floor(t0 / WIN); const i1 = Math.min(N - 1, Math.ceil(t1 / WIN) - 1);
     const st = (arr) => { let a = 0; let lo = 1e9; let hi = -1e9; for (let i = i0; i <= i1; i++) { a += arr[i]; lo = Math.min(lo, arr[i]); hi = Math.max(hi, arr[i]); } return `ort. ${Math.round(a / (i1 - i0 + 1))} · en düşük ${Math.round(lo)} · en yüksek ${Math.round(hi)}`; };
-    pinAt(x, z, 2.6, [{ text: `KOKU ${s + 1} · ${SCENT_NAMES[s].toLocaleUpperCase('tr')}`, size: 84, bold: true }, { text: `${mmss(t0)} – ${mmss(t1)}`, size: 40 }, { text: `dikkat · ${st(map.A)}`, size: 34, color: 'rgba(255,214,150,0.95)' }, { text: `meditasyon · ${st(map.M)}`, size: 34, color: 'rgba(190,220,255,0.95)' }], 0.9, 0.5);
+    pinAt(x, z, 2.6, [{ text: `KOKU ${s + 1} · ${SCENT_NAMES[s].toLocaleUpperCase('tr')}`, size: 84, bold: true }, { text: `${mmss(t0)} – ${mmss(t1)}`, size: 40 }, { text: `dikkat · ${st(map.A)}`, size: 34, color: 'rgba(255,214,150,0.95)' }, { text: `meditasyon · ${st(map.M)}`, size: 34, color: 'rgba(190,220,255,0.95)' }, { text: `DUR VE KOKLA · uçucu yağ ${SCENT_OIL[s].txt}`, size: 40, bold: true, color: 'rgba(200,255,190,0.98)' }], 0.9, 0.56);
   }
   // direk alt satırları: hangi koku, kaçıncı saniye, o pencerenin değerleri
   const momentLine = (i) => { const t = i * WIN; const sg = Math.max(0, segmentIndexAt(Math.min(t, duration - 0.01))); return `Koku ${sg + 1} · ${SCENT_NAMES[sg]} · ${Math.round(t)}. saniye`; };
@@ -502,8 +601,8 @@ export async function buildWorld(scene, { csvUrl = './eeg_processed.csv' } = {})
     const third = dp.closeI <= dp.i + 1 ? '3 sn içinde kapanır' : `kapanış ${mmss(dp.tClose)}`;
     pinAt(pa.x, pa.z, 1.9, [{ text: `▼ YARIK ${k + 1}/${TR.drops.length} AÇILIR`, size: 58, bold: true }, { text: momentLine(dp.i), size: 36 }, { text: valuesLine(dp.i), size: 36 }, { text: `derinlik ${dp.depthM.toFixed(1).replace('.', ',')} m · ${third}`, size: 30, color: 'rgba(255,200,140,0.95)' }], 0.85, 0.36);
   }
-  // kapanış direkleri: aynı saniyede kapanan yarıklar tek direkte
-  {
+  // kapanış direkleri kaldırıldı: yarık artık anlık (1 m); kapanış zamanı yarık direğinde ve panelde yazar
+  if (false) {
     const groups = new Map();
     TR.drops.forEach((dp, k) => { if (!dp.closes || dp.closeI <= dp.i + 1) return; if (!groups.has(dp.closeI)) groups.set(dp.closeI, []); groups.get(dp.closeI).push({ dp, k }); });
     const side = (r, off) => { const a = TR.routeAngleAt(r) + off / Math.max(1, r); return { x: Math.cos(a) * r, z: Math.sin(a) * r }; };
@@ -973,25 +1072,27 @@ export async function buildWorld(scene, { csvUrl = './eeg_processed.csv' } = {})
     liftAcc = 0;
     if (onStroke) onStroke(k);
     const reach = v >= 0.9 ? 1 : v >= 0.5 ? 0.75 : 0.4;    // burna ne kadar yaklaşır
-    const keep = 0.35 + 0.65 * (1 - v);                     // adaçayı seyrek, badem sık
+    const sgN = segmentIndexAt(Math.min(duration - 0.01, TR.timeAt(x, z).t));
+    const keep = sgN >= 0 ? 0.55 * oilDensity(sgN) : 0.35 + 0.65 * (1 - v);   // partikül sayısı = bitkinin uçucu yağ verimi (literatür, log ölçek): adaçayı yoğun, gül ve badem seyrek
     const rise = 1.0 + 3.0 * (1 - v);                       // adaçayı 1 sn, badem ~3,3 sn
     const h0 = TR.H(x, z); let added = 0;
     for (let gx = -1.3; gx <= 1.3; gx += 0.12) {
       for (let gz = -1.3; gz <= 1.3; gz += 0.12) {
         if (gx * gx + gz * gz > 1.69 || LAYER.n >= 119000 || Math.random() > keep) continue;
         const px = x + gx; const pz = z + gz; const py = TR.H(px, pz);
-        const j = vert(LAYER, px, py, pz, [1.0, 0.78, 0.5]);
+        const pl = plantOf(sgN, TR.siteAt(x, z)); const pc = PLANT_RGB[pl]; const pb = 0.55 + 0.3 * Math.random();
+        const j = vert(LAYER, px, py, pz, [pc[0] * pb, pc[1] * pb, pc[2] * pb]); LAYER.plant[j] = pl; LAYER.phs[j] = Math.random();
         const ty = py + (nose.y - py) * reach;
         const jit = 0.12 + 0.9 * (1 - reach) * (1 - v) + 0.5 * v;  // adaçayı burnun etrafında geniş bir bulut
         LAYER.y0[j] = py; LAYER.y1[j] = ty; LAYER.t0[j] = clock;
         LAYER.x0 = LAYER.x0 || new Float32Array(120000); LAYER.z0 = LAYER.z0 || new Float32Array(120000); LAYER.sp = LAYER.sp || new Float32Array(120000); LAYER.rt = LAYER.rt || new Float32Array(120000);
         LAYER.tx = LAYER.tx || new Float32Array(120000); LAYER.tz = LAYER.tz || new Float32Array(120000);
         LAYER.x0[j] = px; LAYER.z0[j] = pz; LAYER.rt[j] = rise;
-        LAYER.tx[j] = px + (nose.x - px) * reach * 0.85 + gx * jit * 0.4; LAYER.tz[j] = pz + (nose.z - pz) * reach * 0.85 + gz * jit * 0.4;
+        LAYER.tx[j] = px + (nose.x - px) * reach * 0.7 + gx * jit * 0.5; LAYER.tz[j] = pz + (nose.z - pz) * reach * 0.7 + gz * jit * 0.5;   // yüzün önünde durur, gözü örtmez
         added++;
       }
     }
-    if (added) changes.folded += added;
+    if (added) { changes.folded += added; LAYER.geo.attributes.plant.needsUpdate = true; LAYER.geo.attributes.phase.needsUpdate = true; }
   }
   function updateLayer() {
     for (let j = LAYER.n - 1; j >= 0; j--) {
@@ -1149,9 +1250,10 @@ export async function buildWorld(scene, { csvUrl = './eeg_processed.csv' } = {})
   }
 
   /** Şu an içinde bulunulan yarık (zaman dp.t ile dp.tClose arasında) ve o saniyenin verisi. */
+  function crackDepthAt(worldPos) { const { x, z } = toReal(worldPos); const f = TR.fissureAt(x, z); return f.k >= 0 ? f.cut * crackOpen[f.k] : 0; }   // açık yarığın buradaki derinliği (m)
   function crackNow() {
     for (let k = TR.drops.length - 1; k >= 0; k--) {
-      const dp = TR.drops[k]; if (playT < dp.t || playT > Math.max(dp.tClose, dp.t + 3)) continue;
+      const dp = TR.drops[k]; if (playT < dp.t - 0.5 || playT > dp.t + 8) continue;   // anlık: yalnız yarığın çevresinde
       const i = Math.min(N - 1, Math.floor(playT / WIN));
       return { k, n: TR.drops.length, t: dp.t, tClose: dp.tClose, aBefore: dp.aBefore, aAt: dp.aAt, drop: -dp.d, depth: dp.depthM, mAt: dp.mAt, mTarget: dp.mTarget, closes: dp.closes, A: map.A[i], M: map.M[i], now: playT, open: crackOpen[k] };
     }
@@ -1198,7 +1300,7 @@ export async function buildWorld(scene, { csvUrl = './eeg_processed.csv' } = {})
   function applyStyle() {
     mossUniforms.uRing.value.set(TR.R.ringStart, TR.R.ringStep); mossUniforms.uNW.value = Math.min(96, N);
     for (let i = 0; i < Math.min(96, N); i++) { mossUniforms.uA.value[i] = map.A[i]; mossUniforms.uM.value[i] = map.M[i]; }
-    VEIL.pts.visible = PAL !== 'soyut';   // soyut: altın nokta ağı yerine akış çizgileri
+    VEIL.pts.visible = PAL !== 'soyut' && PAL !== 'nokta';   // soyut: altın nokta ağı yerine akış çizgileri
     const c = PALETTES[PAL].bg; scene.background = new THREE.Color(c); scene.fog.color.set(c); mossUniforms.uFog.value.set(c);
   }
   applyStyle();
@@ -1280,11 +1382,11 @@ export async function buildWorld(scene, { csvUrl = './eeg_processed.csv' } = {})
     setMode, spawn, roomAt, momentAt, speedFactorAt: speedFactorAtPos, update, playback, loadModel,
     setBody, setWaft, scentState, startRecall, recallState,
     worldPointAtTime, metersToWorld,
-    setOnChasm: (f) => { onChasm = f; }, chasmCount: () => chasmsOpen, crackNow, mmss, timeWindow: () => twStats, crackOpenness: () => crackOpen.slice(0, TR.drops.length),
+    setOnChasm: (f) => { onChasm = f; }, chasmCount: () => chasmsOpen, crackNow, mmss, timeWindow: () => twStats, crackDepthAt, crackOpenness: () => crackOpen.slice(0, TR.drops.length),
     routePoint, nearestRouteU, get routeLength() { return ROUTE.L; }, setGesture: (g) => { gestureState = g; },
     get palette() { return PAL; },
     setPalette: (p) => {   // yeşil ↔ kahve
-      PAL = PALETTES[p] ? p : 'soyut'; mossUniforms.uPal.value = PALETTES[PAL].id; applyStyle();
+      PAL = PALETTES[p] ? p : 'nokta'; mossUniforms.uPal.value = PALETTES[PAL].id; applyStyle();
       const c = PALETTES[PAL].bg; scene.background = new THREE.Color(c); scene.fog.color.set(c); mossUniforms.uFog.value.set(c);
       farC = { x: 1e9, z: 1e9 }; rebuildTerrain(terC.x, terC.z);
     },
