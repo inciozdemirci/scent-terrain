@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en" translate="no">
+<head>
+  <meta name="google" content="notranslate">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Scent terrain · Scent EEG · WebXR (Quest 3)</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
+        "@mediapipe/tasks-vision": "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs"
+      }
+    }
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <span class="tag">EXPERIMENTAL WORKSHOP · SCENT → SIGNAL → SPACE</span>
+    <span class="tag dim">Student_A · EEG scent experiment · 4:44</span>
+    <a class="link" href="https://inciozdemirci.github.io/scent-eeg/kitapcik.html" target="_blank" rel="noopener">Booklet (Turkish) · atlas · system diagram ↗</a>
+    <a class="link" href="https://inciozdemirci.github.io/scent-eeg/">Türkçe</a>
+    <a class="link" href="./report.html" target="_blank" rel="noopener">Data report ↗</a>
+  </header>
+
+  <main class="layout">
+    <!-- SOL: 3B sahne -->
+    <section id="viewport">
+      <div id="app"></div>
+
+      <div class="views" role="group" aria-label="View">
+        <button data-view="eye" class="on">EYE</button>
+        <button data-view="persp">PERSPECTIVE</button>
+        <button data-view="plan">PLAN</button>
+        <button data-view="section">SECTION</button>
+      </div>
+
+      <div class="controls">
+        <div class="controls-head"><b>SCENT EEG · WEBXR</b><span id="scale-chip">HUMAN 1:1</span></div>
+        <div class="row">
+          <button id="btn-vr" class="primary">Enter VR</button>
+          <button id="btn-reset">Reset</button>
+        </div>
+        <div class="row">
+          <button id="btn-cam-start">Start Camera</button>
+          <button id="btn-cam-stop">Stop Camera</button>
+        </div>
+        <div class="row">
+          <button id="btn-view">Human 1:1 → Model 1:70</button>
+          <button id="btn-palette">Look: Abstract → Green → Earth</button>
+        </div>
+        <p class="small">Desktop: W/↑ walk · A/D, ←/→ turn · drag: look · Space: play · Webcam: thumb + index = forward, + pinky = right, + ring = left</p>
+        <div id="vr-note" class="small warn"></div>
+      </div>
+
+      <div id="banner" class="banner"><span id="banner-sub">SCENT EEG · HUMAN 1:1</span><b id="banner-main">READY</b></div>
+      <div id="moment" aria-live="polite"></div>
+      <div id="msg" hidden></div>
+
+      <div id="cam-box" class="cam" hidden>
+        <div class="cam-wrap">
+          <video id="cam-video" playsinline muted></video>
+          <canvas id="cam-overlay"></canvas>
+        </div>
+        <ul class="cam-legend">
+          <li class="dim">Right half of the picture = walking hand · left half = shaping hand</li>
+          <li><b>Right hand</b> thumb + index: walk · pinky / ring: turn</li>
+          <li><b>Left hand</b> wave it toward yourself: waft the scent</li>
+          <li class="dim">Wave a few times: recalls this scent's recording · palms to the camera</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- SAĞ: veri paneli -->
+    <aside class="panel">
+      <section class="howto">
+        <h3>HOW TO MOVE · HANDS AND BODY</h3>
+        <p class="howto-sub">Right hand · walk</p>
+        <ol class="gestures">
+          <li><span class="g">Thumb + index</span><span>hold to walk where you face. On the path you move along the recording, second by second; the timeline follows where you are.</span></li>
+          <li><span class="g">Thumb + pinky / ring</span><span>turn right / left</span></li>
+          <li><span class="g">Thumb + middle</span><span>VR: play or pause the recording, it carries you without walking</span></li>
+        </ol>
+        <p class="howto-sub">Left hand · waft the scent</p>
+        <ol class="gestures">
+          <li><span class="g">Wave toward your face</span><span>a few strokes, like smelling in a lab, while standing on a plant's land. Wafting is smelling: the scent comes to you as far as its molecule allows; sage to your nose, rose to your chest, almond only to your waist (desktop: S)</span></li>
+        </ol>
+        <p class="howto-sub">Body · reading the recording</p>
+        <ol class="gestures">
+          <li><span class="g">Walk</span><span>walking is time: the path is the recording second by second, in the order of the scents. Where attention fell by 15 points or more, a crack opens in the path at that second and you fall in (1 point = 10 cm of depth); it closes at the second meditation recovers.</span></li>
+          <li><span class="g">Open your arms</span><span>widens the time window: around the second you are in, the attention (gold) and meditation (blue) curves of ±10 s, up to ±60 s with arms fully open, appear above the path; cracks in that window show in red. Close your arms to return to the single second (desktop: hold O).</span></li>
+          <li><span class="g">Raise both arms</span><span>rises 45 m above the land to see the whole recording at once: 4 min 44 s, 7 scents, 17 cracks. Lower your arms to return to where you were (desktop: hold U).</span></li>
+          <li><span class="g">Note</span><span>these gestures do not represent data; they change how you read it (an interface decision). Wafting is the only gesture taken from the experiment itself.</span></li>
+        </ol>
+        <p class="small">Fingertips must touch. <b>Quest 3:</b> Enter VR, put the controllers down and raise your hands. <b>Desktop:</b> Start Camera and keep your palms toward the webcam, or use W/A/D, O, U and S. The camera opens only when the page runs on its own address (GitHub Pages), not inside Claude.</p>
+      </section>
+      <section>
+        <h3>TIME · RECORDING</h3>
+        <div class="row time-row">
+          <button id="btn-play" aria-label="Play">▶</button>
+          <input id="scrub" type="range" min="0" max="284" step="0.5" value="0" aria-label="Recording time">
+          <span id="time-label" class="mono">0:00</span>
+        </div>
+        <div class="row speeds" role="group" aria-label="Speed">
+          <button data-speed="1" class="on">1×</button>
+          <button data-speed="2">2×</button>
+          <button data-speed="5">5×</button>
+          <button data-speed="10">10×</button>
+        </div>
+        <p class="small">You start inside the recording. During playback the camera moves outward ring by ring, every window at the same speed.</p>
+      </section>
+
+      <section>
+        <h3>DATA · 3 S AVERAGE</h3>
+        <canvas id="chart" height="150" aria-label="Meditation and attention chart"></canvas>
+        <div class="legend"><span><i class="sw med"></i>White line, upper or lower edge → attention</span><span><i class="sw att"></i>Green line → meditation · crossing → layers join</span><span><i class="sw thr"></i>60 threshold</span></div>
+      </section>
+
+      <section>
+        <h3>NOW</h3>
+        <div class="values">
+          <div><span>Scent</span><b id="v-seg">—</b></div>
+          <div><span>Second</span><b id="v-sec">—</b></div>
+          <div><span>Meditation</span><b id="v-med">—</b></div>
+          <div><span>Attention</span><b id="v-att">—</b></div>
+          <div><span>Body changes</span><b id="v-width">—</b></div>
+          <div><span>Between the curves</span><b id="v-roof">—</b></div>
+          <div class="wide"><span>State</span><b id="v-state">—</b><i class="meter"><i id="v-meter"></i></i></div>
+        </div>
+      </section>
+
+      <section>
+        <h3>SCENT LAYER · WAFT AND CROUCH</h3>
+        <div class="values">
+          <div class="wide"><span>You are in</span><b id="v-layer">—</b></div>
+          <div class="wide"><span>This scent now</span><b id="v-phase">—</b></div>
+          <div class="wide"><span>Recorded during this scent (start → end)</span><b id="v-recorded">—</b></div>
+          <div><span>Waft</span><i class="bar"><i id="m-waft"></i></i></div>
+          <div><span>Crouch</span><i class="bar"><i id="m-crouch"></i></i></div>
+        </div>
+        <div class="row">
+          <button id="btn-waft">Waft (S)</button>
+        </div>
+        <p class="small">Evidence status follows the brief: <b>measured</b> · <b>reported</b> · <b>documented</b> · <b>literature-derived</b> · <b>speculative</b>; every mapping is a <b>design decision</b>. <b>Measured:</b> attention and meditation (the headset's 0–100 indices, 3-second windows, Student_A, 4 min 44 s), signal quality, scent durations. <b>Documented:</b> the ground, Kargı Koyu in Datça from open elevation data (AWS Terrain Tiles) at 1:50 up and across. <b>Literature-derived:</b> Datça plants and their chemistry: sage (<i>Salvia fruticosa</i>, top), rose (<i>Rosa damascena</i>, middle), Datça almond (base, a conceptual role for its non-volatile carrier oil); positions approximate. <b>Speculative:</b> the seven scents were never named; each carries a Datça plant name, with a volatility value; the shapes of the mountains come from noise. <b>Reported:</b> no ratings of intensity, pleasantness or memory were collected (branch B is empty), so nothing here stands for an emotion or a memory. <b>Design decisions:</b> walking is time (3 s = 24 cm); hills = attention × 14 cm; valleys open with meditation; the path climbs where attention is above its median; where attention falls by 15 points or more between two windows (17 times) a crack opens in the middle of the path, 10 cm deep per point, and closes when meditation rises 10 points or reaches 60; line colour shows which index is higher; swirl grows as meditation falls; one digital scale for sound. Wafting refers to the act of smelling; opening and raising the arms change how you read the recording, not the recording itself. No normalisation: fixed scales on the 0–100 values. Full parameter atlas and system diagram: <a href="https://inciozdemirci.github.io/scent-eeg/kitapcik.html" target="_blank" rel="noopener">booklet (Turkish)</a>.</p>
+      </section>
+
+      <section>
+        <h3>RESPONSE TEST · INPUT → SPACE</h3>
+        <div class="row wrap">
+          <button data-jump="branch">First tear</button>
+          <button data-jump="chamber">Scent 7</button>
+          <button data-jump="peak">Attention peak</button>
+        </div>
+        <div class="row wrap scents" id="scent-buttons"></div>
+      </section>
+
+      <details class="debug" open>
+        <summary>TECHNICAL STATUS</summary>
+        <dl>
+          <dt>XR session</dt><dd data-dbg="xr">—</dd>
+          <dt>Hand tracking</dt><dd data-dbg="hands">—</dd>
+          <dt>Active hand</dt><dd data-dbg="hand">—</dd>
+          <dt>Active pinch</dt><dd data-dbg="pinch">—</dd>
+          <dt>Pinch ratios</dt><dd data-dbg="ratios" class="small">—</dd>
+          <dt>Forward speed</dt><dd data-dbg="speed">—</dd>
+          <dt>Rotation</dt><dd data-dbg="rot">—</dd>
+          <dt>Scale</dt><dd data-dbg="scale">—</dd>
+          <dt>Eye height</dt><dd data-dbg="eye" class="small">—</dd>
+          <dt>Your moment</dt><dd data-dbg="room" class="small">—</dd>
+          <dt>Space</dt><dd data-dbg="space" class="small">—</dd>
+          <dt>FPS</dt><dd data-dbg="fps">—</dd>
+        </dl>
+      </details>
+    </aside>
+  </main>
+
+  <dialog id="cam-consent">
+    <h3>Camera permission</h3>
+    <p>The webcam will be used to detect hand gestures on desktop. The video is processed only in this browser; it is never sent or saved anywhere.</p>
+    <div class="row end">
+      <button id="cam-cancel">Cancel</button>
+      <button id="cam-accept" class="primary">Open camera</button>
+    </div>
+  </dialog>
+
+  <script type="module" src="./main.js"></script>
+  <script>
+    // three.js internetten (jsDelivr) gelir. Bazı önizlemeler internete çıkamaz: o zaman sahne karanlık kalır.
+    setTimeout(() => {
+      if (window.__sceneReady) return;
+      const d = document.createElement('div');
+      d.style.cssText = 'position:fixed;inset:auto 16px 16px 16px;z-index:99;padding:14px 16px;background:#1b1b1b;color:#eee;font:15px/1.45 system-ui;border:1px solid #444;border-radius:8px';
+      d.textContent = 'The 3D scene could not load. This viewer cannot reach the internet to fetch three.js. Open the link in Safari or Chrome (on Quest: Quest Browser).';
+      document.body.appendChild(d);
+    }, 9000);
+  </script>
+  <noscript>This experience requires JavaScript.</noscript>
+</body>
+</html>

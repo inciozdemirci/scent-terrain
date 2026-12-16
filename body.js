@@ -16,8 +16,8 @@
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 export const WAFT_DEFAULTS = Object.freeze({
-  nearDist: 0.65,      // VR: el başa bu mesafeden yakınken yaklaşma sayılır (m)
-  approachSpeed: 0.35, // VR: yüze doğru bu hızla (m/s) gelen el = vuruş
+  nearDist: 0.85,      // VR: el başa bu mesafeden yakınken yaklaşma sayılır (m) — gözlükte el yüze pek yaklaşmıyor
+  approachSpeed: 0.22, // VR: yüze doğru bu hızla (m/s) gelen el = vuruş (eski 0,35 gözlükte fazla katıydı)
   shakeSpeed: 0.4,     // webcam: el bu hızla yön değiştirirse = vuruş
   gain: 0.34,          // vuruş başına artış
   decay: 0.45,         // saniyede sönme
@@ -47,20 +47,30 @@ export class Waft {
    *   büyüklüğünden gelir; ele doğru/yüze doğru sallama çoğunlukla bu eksende olur.
    * @returns {{level: number, stroke: boolean}}
    */
-  update({ dist = null, anchor = null } = {}, dt = 0) {
+  update({ dist = null, dists = null, anchor = null } = {}, dt = 0) {
     const o = this.opts;
     let stroke = false;
     this.cool = Math.max(0, this.cool - dt);
-    if (dt > 0 && dist !== null && Number.isFinite(dist)) {
-      if (this.prevDist !== null) {
-        const approach = (this.prevDist - dist) / dt; // yüze doğru +
-        if (approach < -0.1) this.armed = true;       // el geri gitti: yeni vuruşa hazır
-        if (this.armed && this.cool === 0 && dist < o.nearDist && approach > o.approachSpeed) {
-          stroke = true; this.armed = false;
+    // iki el de yelpazeleyebilir: her elin uzaklığı ayrı izlenir
+    const list = dists ?? (dist !== null ? [dist] : []);
+    this.prevDists = this.prevDists || [];
+    this.armedH = this.armedH || [];
+    this.sinceArm = this.sinceArm || [];
+    for (let h = 0; h < Math.max(list.length, this.prevDists.length); h++) {
+      const d = list[h];
+      if (!(dt > 0) || d === null || d === undefined || !Number.isFinite(d)) { this.prevDists[h] = null; continue; }
+      const pd = this.prevDists[h];
+      if (pd !== null && pd !== undefined) {
+        const approach = (pd - d) / dt;                // yüze doğru +
+        this.sinceArm[h] = (this.sinceArm[h] || 0) + dt;
+        if (approach < -0.05 || this.sinceArm[h] > 0.45) { this.armedH[h] = true; }  // el geri gitti ya da bir süre geçti
+        if (this.armedH[h] !== false && this.cool === 0 && d < o.nearDist && approach > o.approachSpeed) {
+          stroke = true; this.armedH[h] = false; this.sinceArm[h] = 0;
         }
       }
-      this.prevDist = dist;
-    } else this.prevDist = null;
+      this.prevDists[h] = d;
+    }
+    this.prevDist = list.length ? list[0] : null;
 
     if (dt > 0 && anchor && dist === null) {
       // webcam karesi render karesinden seyrek gelir: aynı konum tekrar ederse süreyi biriktir

@@ -18,6 +18,7 @@ import { sampleAt, halfWidthFor, roofGapFor, calmStrengthAt, speedFactorAt, segm
 import { buildWorld } from './scene.js';
 import { Hud } from './hud.js';
 import { Waft, BodySense, segmentChange } from './body.js';
+import { SoundScape } from './audio.js';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -62,6 +63,10 @@ function useGestureProfile(name) {
   engine.setOptions(name === 'xr' ? XR_GESTURE : WEBCAM_GESTURE);
 }
 const waft = new Waft();
+// dijital ses: ilk dokunuşta / VR'a girişte başlar (tarayıcı kuralı)
+const snd = new SoundScape();
+for (const ev of ['pointerdown', 'keydown', 'touchstart']) window.addEventListener(ev, () => snd.start(), { passive: true });
+let sndPinch = false;
 const bodySense = new BodySense();
 let wasPresentingBody = false;
 const desktopHands = new DesktopHands({ video: $('cam-video'), overlay: $('cam-overlay') });
@@ -87,8 +92,12 @@ function onResize() {
 let chartReady = false;
 new ResizeObserver(onResize).observe(viewport);
 
-showMessage('Loading scene…');
+showMessage('Sahne yükleniyor…');
 const world = await buildWorld(scene, { csvUrl: './eeg_processed.csv' });
+document.getElementById('btn-palette')?.addEventListener('click', () => world.setPalette({ soyut: 'yesil', yesil: 'kahve', kahve: 'soyut' }[world.palette] || 'soyut'));
+world.setOnChasm((d) => { snd.chasm(d); showMessage(`YARIK AÇILDI · dikkat ${Math.round(d.aBefore)} → ${Math.round(d.aAt)} · derinlik ${d.depthM.toFixed(1).replace('.', ',')} m · ${d.closes ? `meditasyon ${Math.round(d.mTarget)} olunca kapanır` : 'kayıt bitene kadar açık kalır'}`); });
+world.setOnStroke((k) => snd.stroke(k));
+world.setOnSmell((k) => snd.smelled(k));
 window.__sceneReady = true;
 if (world.dataError) showMessage(world.dataError, 'error');
 else showMessage('');
@@ -163,6 +172,7 @@ function setView(v) {
   const was = viewMode;
   viewMode = v;
   orbitYaw = 0;
+  world.setLook(v);
   document.querySelectorAll('[data-view]').forEach((b) => b.classList.toggle('on', b.dataset.view === v));
   if (v === 'eye' && was !== 'eye') {
     resetDesktopCamera();
@@ -192,7 +202,7 @@ xr.addEventListener('start', (e) => {
   xrStartTime = performance.now();
   $('btn-vr').textContent = 'Exit VR';
   if (e.detail.handTrackingEnabled === false) {
-    showMessage('Hand tracking could not start. Enable hand tracking in Quest settings and put the controllers down.', 'error');
+    showMessage('El takibi başlamadı. Quest ayarlarından el takibini aç ve kumandaları bırak.', 'error');
   }
 });
 
@@ -220,7 +230,7 @@ vrBtn.addEventListener('click', async () => {
     if (xr.presenting) await xr.exit();
     else await xr.enter();
   } catch (e) {
-    showMessage('Could not start VR: ' + e.message, 'error');
+    showMessage('VR başlatılamadı: ' + e.message, 'error');
   }
 });
 
@@ -254,7 +264,7 @@ async function startCamera() {
 $('btn-cam-stop').addEventListener('click', () => {
   desktopHands.stop();
   $('cam-box').hidden = true;
-  showMessage('Camera stopped.');
+  showMessage('Kamera durdu.');
 });
 $('btn-reset').addEventListener('click', resetPosition);
 $('btn-view').addEventListener('click', () => {
@@ -418,9 +428,9 @@ function keyboardCommand() {
 
 // Masaüstü görünüm noktaları (gerçek metre, tünel ekseninde oynatılan ana göre)
 const VIEW_OFFSETS = {
-  persp: new THREE.Vector3(11, 9, 12),
-  plan: new THREE.Vector3(0, 46, 0.01),
-  section: new THREE.Vector3(20, 3, 0),
+  persp: new THREE.Vector3(42, 38, 48),   // geniş: kaydın dağları, kıyı ve deniz birlikte
+  plan: new THREE.Vector3(0, 120, 0.01),  // kuşbakışı: kaydın tamamı ve Kargı Koyu
+  section: new THREE.Vector3(45, 6, 0),
 };
 const _target = new THREE.Vector3();
 const _off = new THREE.Vector3();
@@ -435,7 +445,9 @@ let waftWasHigh = false;
 const _to = new THREE.Vector3();
 let wallMsgAt = 0;
 let routeU = 0;          // yol üzerindeki konum (m)
-let routeOn = false;     // katmanlar: yol yok, alan sınırsız
+let armOpen = 0; let armUp = 0; let webcamCrouch = false; let gOpenWas = false; let gUpWas = false; let gCrWas = false;
+let fallV = 0; let groundY = null;           // düşüş hızı (yarık)
+let routeOn = true;      // rota: kayıt saniye saniye, koku sırasıyla (dikkatte tepe, meditasyonda vadi)
 let layerWas = 0;
 const _hw = new THREE.Vector3();
 const headWorldNow = () => { camera.getWorldPosition(_hw); return _hw; };
@@ -498,7 +510,7 @@ renderer.setAnimationLoop((time, frame) => {
     }
     // C basılıyken eğil (göz yüksekliği yavaşça iner)
     if (viewMode === 'eye' && mode === ViewMode.HUMAN) {
-      const want = keys.has('KeyC') ? 0.95 : REF_EYE_HEIGHT;
+      const want = REF_EYE_HEIGHT;
       camera.position.y += (want - camera.position.y) * (1 - Math.exp(-dt * 6));
     }
     camera.getWorldPosition(headWorld);
@@ -513,14 +525,16 @@ renderer.setAnimationLoop((time, frame) => {
 
   // 2b) Sol el: kokuyu yüze yelpazele
   let waftIn = {};
-  if (hands.left) {
-    if (presenting) {
-      // avuç ortası (bilek ile orta parmak kökü arası) ile baş arasındaki uzaklık
-      const lm = hands.left;
+  if (presenting) {
+    // iki elin de avuç ortası (bilek ile orta parmak kökü arası) ile baş arasındaki uzaklık
+    const ds = [hands.left, hands.right].map((lm) => {
+      if (!lm || !lm.wrist || !lm.middleMCP) return null;
       _mid.set((lm.wrist[0] + lm.middleMCP[0]) / 2, (lm.wrist[1] + lm.middleMCP[1]) / 2, (lm.wrist[2] + lm.middleMCP[2]) / 2);
-      waftIn = { dist: _mid.distanceTo(headLocal) };
-    } else waftIn = { anchor: hands.left.anchor ?? null };
-  }
+      return _mid.distanceTo(headLocal);
+    });
+    waftIn = { dists: ds };
+  } else if (hands.left) waftIn = { anchor: hands.left.anchor ?? null };
+  if (armOpen > 0.3 || armUp > 0.3) waftIn = {};   // kol hareketleri yelpazeleme sanılmasın
   const wf = waft.update(waftIn, dt);
   desktopHands.waftLevel = wf.level;
   world.setWaft(wf.level, headWorld, lookDir);
@@ -532,12 +546,35 @@ renderer.setAnimationLoop((time, frame) => {
   waftWasHigh = wf.level > 0.3 ? (waftWasHigh || wf.level > 0.45) : false;
   const rc = world.recallState();
 
+  // 2b') Kol hareketleri: kolları iki yana açmak → dağlar alçalır, vadi açılır · kolları kaldırmak → veri ağı başının üstüne yükselir
+  {
+    let open = keys.has('KeyO') ? 1 : 0; let up = keys.has('KeyU') ? 1 : 0;
+    if (presenting && hands.left && hands.right && hands.left.wrist && hands.right.wrist) {
+      const L = hands.left.wrist; const Rw = hands.right.wrist; const hy = headLocal.y;
+      const span = Math.hypot(L[0] - Rw[0], L[2] - Rw[2]);
+      if (span > 1.05 && L[1] > hy - 0.6 && Rw[1] > hy - 0.6 && L[1] < hy + 0.2 && Rw[1] < hy + 0.2) open = 1;
+      if (L[1] > hy + 0.08 && Rw[1] > hy + 0.08) up = 1;
+    } else if (!presenting) {
+      // KAMERA (webcam): ellerin görüntüdeki yeri. x 0…0,6 (aynalı), y 0…0,45 (yukarı +)
+      const a = hands.left && hands.left.anchor; const b = hands.right && hands.right.anchor;
+      const edge = (p) => p && (p[0] < 0.07 || p[0] > 0.53);
+      if (a && b && Math.abs(a[0] - b[0]) > 0.38 && a[1] > 0.08 && b[1] > 0.08 && a[1] < 0.4 && b[1] < 0.4) open = 1;   // kollar iki yana
+      else if ((a && edge(a) && (!b || edge(b))) || (b && edge(b) && (!a || edge(a)))) { if ((a || b)[1] > 0.08) open = 1; }  // eller kadrajın iki ucunda
+      if (a && b && a[1] > 0.33 && b[1] > 0.33) up = 1;                       // iki el kadrajın üstünde
+    }
+    armOpen += (open - armOpen) * (1 - Math.exp(-dt * (open ? 1.4 : 0.6)));
+    armUp += (up - armUp) * (1 - Math.exp(-dt * (up ? 1.6 : 0.5)));
+    world.setGesture({ open: armOpen, up: armUp });
+    if (open && !gOpenWas) showMessage('Kollar açık · zaman penceresi genişliyor: ±10 → ±60 sn · altın = dikkat, mavi = meditasyon');
+    if (up && !gUpWas) showMessage('Kollar yukarıda · kaydın tamamını yukarıdan görüyorsun');
+    gOpenWas = !!open; gUpWas = !!up;
+  }
   // 2c) Beden: eğilmek
   const wrists = presenting && hands.left && hands.right ? [hands.left.wrist[1] + rigBaseY(), hands.right.wrist[1] + rigBaseY()] : null;
   const bd = bodySense.update({ head: presenting ? [headLocal.x, headLocal.y + rigBaseY(), headLocal.z] : [0, camera.position.y, 0], wrists }, dt);
   if (presenting && !wasPresentingBody) bodySense.recalibrate();
   wasPresentingBody = presenting;
-  world.setBody({ crouch: bd.crouch, active: bd.active, held: bd.held });
+  world.setBody({ crouch: 0, active: false, held: 0 });   // çömelme kaldırıldı
 
   // 2d) VR'da sağ el başparmak + orta parmak: kaydı oynat / durdur (yürümeden ilerlemek için)
   const middleNow = g.right.finger === 'middle';
@@ -549,7 +586,7 @@ renderer.setAnimationLoop((time, frame) => {
   // Elle hareket başlarsa ve masaüstünde EYE dışındaysak, otomatik olarak EYE görünümüne geç.
   if (!presenting && viewMode !== 'eye' && mode === ViewMode.HUMAN && (g.forward || g.turn)) {
     setView('eye');
-    showMessage('Switched to EYE view to walk with your hands.');
+    showMessage('Ellerinle yürümek için göz görünümüne geçildi.');
   }
   const canWalk = headOk && (presenting || viewMode === 'eye');
   const cmd = canWalk ? { forward: g.forward || kb.forward, turn: g.turn || kb.turn } : { forward: false, turn: 0 };
@@ -586,7 +623,7 @@ renderer.setAnimationLoop((time, frame) => {
       if (tryStep(nx, rig.position.z)) nz = rig.position.z;          // duvar boyunca kay
       else if (tryStep(rig.position.x, nz)) nx = rig.position.x;
       else { nx = rig.position.x; nz = rig.position.z; }
-      if (now - wallMsgAt > 4000) { wallMsgAt = now; showMessage('Blocked.'); }
+      if (now - wallMsgAt > 4000) { wallMsgAt = now; showMessage('Buradan geçilmiyor.'); }
     }
   }
   rig.position.x = nx;
@@ -595,7 +632,13 @@ renderer.setAnimationLoop((time, frame) => {
   // İz: zemin kendi bıraktığın tortu; üstünden geçerken yükselirsin.
   if (mode === ViewMode.HUMAN && (presenting || viewMode === 'eye')) {
     const targetY = rigBaseY() + world.floorAt(headWorld);
-    rig.position.y += (targetY - rig.position.y) * (1 - Math.exp(-dt * 7));
+    const m2w = world.metersToWorld(); const g = 9.8 * m2w;
+    if (groundY === null) groundY = rig.position.y;
+    if (targetY < groundY - 0.25 * m2w || fallV < 0) {   // yarığa düşüş: yerçekimiyle
+      fallV -= g * dt; groundY += fallV * dt;
+      if (groundY <= targetY) { groundY = targetY; if (fallV < -2) showMessage('Yarığın içindesin. Yürümeye devam et: meditasyon toparlanınca taban yükselir.'); fallV = 0; }
+    } else groundY += (targetY - groundY) * (1 - Math.exp(-dt * 7));
+    rig.position.y = groundY + armUp * 45 * m2w;   // kollar yukarı: 45 m yükselip kaydın tamamını görürsün
   }
   const walked = step.speed > 0;
   stillTime = !walked && step.turnRate === 0 ? stillTime + dt : 0;
@@ -636,6 +679,12 @@ renderer.setAnimationLoop((time, frame) => {
 
   // 5) Sahne
   world.update(dt, headWorld, playT);
+  {
+    const wi = Math.min(map.N - 1, Math.max(0, Math.floor(playT / WIN)));
+    const site = world.siteHere ? world.siteHere(headWorld) : -1;
+    snd.update(dt, { i: wi, A: map.A[wi], M: map.M[wi], V: world.terrain.V[wi], site });
+    const pin = world.sectionAt(playT).pinch; if (pin && !sndPinch) snd.crossing(); sndPinch = pin;
+  }
 
   // 6) Panel ve bantlar
   const fi = playT / WIN;
@@ -654,8 +703,8 @@ renderer.setAnimationLoop((time, frame) => {
     const sx = world.sectionAt(playT);
     const ch = world.changes;
     setText('v-width', `lifted ${ch.folded} dots · ${ch.piled} pits dug`);
-    setText('v-roof', `${fmtTR(sx.gap, 2)} m floor to ceiling`);
-    setText('v-state', sx.split ? `Crack in the floor · attention rose +${Math.round(sx.split.jump)}` : sx.drop ? `Floor splits · attention fell by ${Math.round(-sx.drop.d)}` : sx.pinch ? 'Attention = meditation · crouch'
+    setText('v-roof', `mountains ${fmtTR(map.A[i] * 0.14, 1)} m (attention) · valleys open with meditation`);
+    setText('v-state', sx.split ? `Crack in the floor · attention rose +${Math.round(sx.split.jump)}` : sx.drop ? `Tear in the floor · attention fell by ${Math.round(-sx.drop.d)}` : sx.pinch ? 'Attention = meditation · crouch'
       : 'Floor: attention · ceiling: meditation');
     $('v-meter').style.left = `${Math.min(100, (sx.gap / 2) * 100).toFixed(1)}%`;
     const sst = world.scentState();
@@ -673,29 +722,29 @@ renderer.setAnimationLoop((time, frame) => {
   const handsText = presenting
     ? (handCount ? `${handCount} hand(s) detected` : 'no hands')
     : (desktopHands.active ? (handCount ? `${handCount} hand(s) detected` : 'no hands (show them to the camera)') : 'camera off');
-  const roomText = !mom ? 'outside' : mom.entrance ? 'entrance' : (mom.seg ? mom.seg.name : 'end of recording');
+  const roomText = !mom ? 'dışarıda' : mom.entrance ? 'giriş' : (mom.seg ? `Koku ${mom.segIndex + 1} · ${mom.seg.name}` : 'kaydın sonu');
 
   const moving = g.forward || kb.forward;
   const turning = g.turn || kb.turn;
   const handsMissing = presenting && !g.anyTracked;
-  let main = 'READY';
+  let main = 'HAZIR';
   let kind = 'idle';
-  if (handsMissing) main = 'SHOW HANDS';
-  if (moving) { main = 'PINCH WALK'; kind = 'go'; }
-  else if (turning === 1) { main = 'TURN RIGHT'; kind = 'go'; }
-  else if (turning === -1) { main = 'TURN LEFT'; kind = 'go'; }
-  else if (playing) { main = 'PLAYBACK'; kind = 'go'; }
+  if (handsMissing) main = 'ELLERİNİ GÖSTER';
+  if (moving) { main = 'YÜRÜYORSUN'; kind = 'go'; }
+  else if (turning === 1) { main = 'SAĞA DÖN'; kind = 'go'; }
+  else if (turning === -1) { main = 'SOLA DÖN'; kind = 'go'; }
+  else if (playing) { main = 'KAYIT OYNUYOR'; kind = 'go'; }
   const wafting = wf.level > 0.12;
   if (!moving && !turning) {
     if (rc) { main = `RECALLING ${world.segs[rc.seg].name.toUpperCase()} · ${Math.floor(rc.t)} S`; kind = 'calm'; }
-    else if (wafting) { main = 'WAFTING · KEEP WAVING'; kind = 'calm'; }
-    else if (bd.calibrating && presenting) { main = 'STAND STRAIGHT · MEASURING YOUR HEIGHT'; kind = 'calm'; }
-    else if (bd.active) { main = bd.held < 0.6 ? 'CROUCH · HOLD' : 'CROUCH · A PIT OPENS'; kind = 'calm'; }
+    else if (wafting) { main = 'YELPAZELİYORSUN · DEVAM ET'; kind = 'calm'; }
+    else if (bd.calibrating && presenting) { main = 'DİK DUR · BOYUN ÖLÇÜLÜYOR'; kind = 'calm'; }
 
   }
-  const sub = `SCENT EEG · ${mode === ViewMode.HUMAN ? 'HUMAN 1:1' : 'MODEL 1:70'}${segI >= 0 ? ` · ${world.segs[segI].name.toUpperCase()} · ${Math.floor(playT)} S` : ''}`;
+  const sub = `KOKU EEG · ${mode === ViewMode.HUMAN ? 'İNSAN 1:1' : 'MAKET 1:70'}${segI >= 0 ? ` · ${world.segs[segI].name.toLocaleUpperCase('tr')} · ${Math.floor(playT)}. SN` : ''}`;
   const noHandsLong = handsMissing && now - xrStartTime > 4000;
 
+  const crackHere = world.crackNow ? world.crackNow() : null;
   const showMoment = stillTime > 1.2 && viewMode === 'eye' && mom && !mom.entrance && !playing;
 
   hud.update(now, {
@@ -714,36 +763,59 @@ renderer.setAnimationLoop((time, frame) => {
       space: mom ? `${fmtTR(mom.off, 1)} m from the moment's axis · ${fmtTR(mom.gap, 2)} m between the two curves` : '—',
       fps: fmt(fps, 0),
     },
-    band: { sub, main, kind, warn: noHandsLong ? 'Put the controllers down and raise your hands into view' : '' },
-    moment: rc ? {
-      title: `Recalling ${world.segs[rc.seg].name} · ${Math.floor(rc.t)} s`,
+    band: { sub, main, kind, warn: noHandsLong ? 'Kumandaları bırak, ellerini görüş alanına kaldır' : '' },
+    moment: rc && armUp <= 0.5 && armOpen <= 0.3 ? {
+      title: `${world.segs[rc.seg].name} kokusunun kaydı · ${Math.floor(rc.t)}. sn`,
       lines: [
-        `Meditation ${fmt(rc.meditation, 0)} · Attention ${fmt(rc.attention, 0)}`,
-        `Recorded: meditation ${arrow(recorded[rc.seg].med)} · attention ${arrow(recorded[rc.seg].att)}`,
-        'VR cannot carry the scent. This is what it did to me.',
+        `Meditasyon ${fmt(rc.meditation, 0)} · Dikkat ${fmt(rc.attention, 0)}`,
+        `Bu kokuda: meditasyon ${arrow(recorded[rc.seg].med)} · dikkat ${arrow(recorded[rc.seg].att)}`,
+        'VR kokuyu taşıyamaz. Bu, kokunun bende yaptığıdır.',
       ],
-    } : wafting ? (() => {
-      const st = world.scentState();
-      if (st.seg < 0) return { title: 'Wafting', lines: ['On a plant\'s land, wave toward your face', '', ''] };
-      const rec = recorded[st.seg];
-      const notes = st.top >= st.middle && st.top >= st.base ? 'top notes · small, fast molecules'
-        : st.middle >= st.base ? 'middle notes · hovering molecules' : 'base notes · heavy, slow molecules';
+    } : crackHere && armUp <= 0.5 && armOpen <= 0.3 ? {
+      title: `YARIK ${crackHere.k + 1}/${crackHere.n} · ${world.mmss(crackHere.t)} → ${world.mmss(crackHere.tClose)}`,
+      lines: [
+        `Dikkat ${Math.round(crackHere.aBefore)} → ${Math.round(crackHere.aAt)} · derinlik ${fmtTR(crackHere.depth, 1).replace('.', ',')} m`,
+        `Şu an ${world.mmss(crackHere.now)} · dikkat ${Math.round(crackHere.A)} · meditasyon ${Math.round(crackHere.M)}`,
+        crackHere.closes ? `Kapanır: meditasyon ${Math.round(crackHere.mAt)} → ${Math.round(crackHere.mTarget)} olunca` : 'Meditasyon kayıt bitene kadar toparlanmıyor: yarık açık kalır',
+      ],
+    } : armUp > 0.5 ? {
+      title: `Kaydın tamamı · 4:44 · 7 koku · ${world.terrain.drops.length} yarık`,
+      lines: [
+        `Buradasın: ${world.mmss(playT)}${segI >= 0 ? ` · ${world.segs[segI].name}` : ''}`,
+        'Patika: kaydın zamanı · tepeler: dikkat · vadilerin açıklığı: meditasyon',
+        'Kollarını indir: bulunduğun yere geri inersin',
+      ],
+    } : armOpen > 0.3 && world.timeWindow() ? (() => {
+      const w = world.timeWindow();
       return {
-        title: `Wafting ${world.segs[st.seg].name}`,
+        title: `Zaman penceresi ±${w.W} sn · ${world.mmss(w.t0)} – ${world.mmss(w.t1)}`,
         lines: [
-          `Recorded here: meditation ${arrow(rec.med)} · attention ${arrow(rec.att)}`,
-          `Reaching you now: ${notes}`,
-          `Nose adapted to ${Math.round(st.adapt * 100)}% · recorded response, not live`,
+          `Dikkat (altın) ort. ${Math.round(w.aAvg)} · ${Math.round(w.aMin)}–${Math.round(w.aMax)}`,
+          `Meditasyon (mavi) ort. ${Math.round(w.mAvg)} · ${Math.round(w.mMin)}–${Math.round(w.mMax)}`,
+          `Bu aralıkta ${w.cracks} yarık (kırmızı) · beyaz = şimdi`,
+        ],
+      };
+    })() : wafting ? (() => {
+      const st = world.scentState();
+      if (st.seg < 0) return { title: 'Yelpazeleme', lines: ['Bir koku bölümünde elini yüzüne doğru salla', '', ''] };
+      const rec = recorded[st.seg];
+      const notes = st.top >= st.middle && st.top >= st.base ? 'üst notalar · küçük, hızlı moleküller'
+        : st.middle >= st.base ? 'orta notalar · havada asılı moleküller' : 'alt notalar · ağır, yavaş moleküller';
+      return {
+        title: `Yelpazeliyorsun · ${world.segs[st.seg].name}`,
+        lines: [
+          `Burada kaydedilen: meditasyon ${arrow(rec.med)} · dikkat ${arrow(rec.att)}`,
+          `Şu an sana ulaşan: ${notes}`,
+          `Burnun %${Math.round(st.adapt * 100)} alıştı · kaydedilmiş tepki, canlı değil`,
         ],
       };
     })() : showMoment ? {
-      title: `${roomText} · second ${Math.floor(mom.t)}`,
+      title: `${roomText} · ${Math.floor(mom.t)}. saniye`,
       lines: [
-        `Meditation ${fmt(mom.meditation, 0)} · Attention ${fmt(mom.attention, 0)}`,
-        `Attention ${fmtTR(mom.yA, 2)} m · meditation ${fmtTR(mom.yM, 2)} m · ${fmtTR(mom.gap, 2)} m apart`,
-        mom.split ? `Crack in the floor: attention rose +${Math.round(mom.split.jump)} between two windows`
-          : mom.drop ? `Floor splits in two: attention fell by ${Math.round(-mom.drop.d)} between two windows`
-          : mom.valid < 0.9 ? `Signal not clean here: ${Math.round(mom.valid * 100)}% of samples valid` : '',
+        `Meditasyon ${fmt(mom.meditation, 0)} · Dikkat ${fmt(mom.attention, 0)}`,
+        `Buradaki dağlar: ${fmtTR(mom.yA * 0.14, 1).replace('.', ',')} m (dikkat ${Math.round(mom.yA)}) · vadiler meditasyonla açılır (${Math.round(mom.yM)})`,
+        mom.drop ? 'Burada yarık açılır: dikkat düştü'
+          : mom.valid < 0.9 ? `Sinyal burada temiz değil: örneklerin %${Math.round(mom.valid * 100)}'i geçerli` : '',
       ],
     } : null,
   });

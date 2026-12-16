@@ -11,9 +11,12 @@
 
 export const LAPS = [60.18, 37.59, 37.94, 36.97, 34.36, 44.92, 32.07];
 
+// Deneydeki kokular adlandırılmadı. Bu adlar tasarım eşleştirmesidir: her kokuya Datça'da yetişen bir bitki.
 export const SCENT_NAMES = [
-  'Scent 1', 'Scent 2', 'Scent 3', 'Scent 4', 'Scent 5', 'Scent 6', 'Scent 7',
+  'Adaçayı', 'Kekik', 'Defne', 'Gül', 'Kızılçam', 'Zeytin', 'Badem',
 ];
+/** Bitkilerin uçuculuğu (0 ağır, yavaş · 1 hafif, hızlı) — kokunun bedende nasıl yükseldiğini belirler. */
+export const SCENT_VOLATILITY = [1.0, 0.8, 0.75, 0.55, 0.7, 0.4, 0.25];
 
 // --- Eşleme kuralları (proje önerisindeki diyagramla birebir aynı) -------------
 export const MAPPING = Object.freeze({
