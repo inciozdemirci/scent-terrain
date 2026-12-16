@@ -491,7 +491,7 @@ export async function buildWorld(scene, { csvUrl = './eeg_processed.csv' } = {})
     vertexShader: `attribute vec3 color; attribute float plant; attribute float phase; varying vec3 vC; varying float vPl; varying float vPh; varying float vF; uniform float uScale; uniform float fogDensity;
       void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv; float d = max(-mv.z, 0.001);
         vC = color; vPl = plant; vPh = phase; vF = exp(-fogDensity * fogDensity * d * d);
-        gl_PointSize = clamp(0.045 * uScale * length(modelViewMatrix[0].xyz) * projectionMatrix[1][1] * 450.0 / d, 2.0, 34.0); }`,
+        gl_PointSize = clamp(0.032 * uScale * length(modelViewMatrix[0].xyz) * projectionMatrix[1][1] * 450.0 / d, 2.0, 20.0); }`,
     fragmentShader: `varying vec3 vC; varying float vPl; varying float vPh; varying float vF; ${GLYPH}
       void main(){ float a = glyph(gl_PointCoord, vPl, vPh); if (a < 0.01) discard; gl_FragColor = vec4(vC * a * vF, 1.0); }`,
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
@@ -1079,8 +1079,8 @@ export async function buildWorld(scene, { csvUrl = './eeg_processed.csv' } = {})
     for (let gx = -1.3; gx <= 1.3; gx += 0.12) {
       for (let gz = -1.3; gz <= 1.3; gz += 0.12) {
         if (gx * gx + gz * gz > 1.69 || LAYER.n >= 119000 || Math.random() > keep) continue;
-        const px = x + gx; const pz = z + gz; const py = TR.H(px, pz);
-        const pl = plantOf(sgN, TR.siteAt(x, z)); const pc = PLANT_RGB[pl]; const pb = 0.55 + 0.3 * Math.random();
+        const px = x + gx + (Math.random() - 0.5) * 0.12; const pz = z + gz + (Math.random() - 0.5) * 0.12; const py = TR.H(px, pz);   // ızgara görünmesin
+        const pl = plantOf(sgN, TR.siteAt(x, z)); const pc = PLANT_RGB[pl]; const pb = 0.45 + 0.3 * Math.random();
         const j = vert(LAYER, px, py, pz, [pc[0] * pb, pc[1] * pb, pc[2] * pb]); LAYER.plant[j] = pl; LAYER.phs[j] = Math.random();
         const ty = py + (nose.y - py) * reach;
         const jit = 0.12 + 0.9 * (1 - reach) * (1 - v) + 0.5 * v;  // adaçayı burnun etrafında geniş bir bulut
@@ -1300,7 +1300,8 @@ export async function buildWorld(scene, { csvUrl = './eeg_processed.csv' } = {})
   function applyStyle() {
     mossUniforms.uRing.value.set(TR.R.ringStart, TR.R.ringStep); mossUniforms.uNW.value = Math.min(96, N);
     for (let i = 0; i < Math.min(96, N); i++) { mossUniforms.uA.value[i] = map.A[i]; mossUniforms.uM.value[i] = map.M[i]; }
-    VEIL.pts.visible = PAL !== 'soyut' && PAL !== 'nokta';   // soyut: altın nokta ağı yerine akış çizgileri
+    VEIL.pts.visible = PAL !== 'soyut' && PAL !== 'nokta';
+    if (TER.obj) TER.obj.visible = PAL !== 'nokta';   // nokta bulutunda eski hava noktaları (iri kareler) kapalı: arazi tek dilde okunur   // soyut: altın nokta ağı yerine akış çizgileri
     const c = PALETTES[PAL].bg; scene.background = new THREE.Color(c); scene.fog.color.set(c); mossUniforms.uFog.value.set(c);
   }
   applyStyle();
